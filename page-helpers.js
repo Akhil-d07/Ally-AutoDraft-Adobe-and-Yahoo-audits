@@ -130,11 +130,32 @@
     return false;
   }
 
-  // The Attachments area. Web: fixed position first, label as fallback.
-  // Native: label first, fixed position as fallback (its position differs).
+  // The Attachments area: found by its "Attachments" label first (so a small
+  // layout shift doesn't break it), with the fixed position as the fallback.
+  // Web and Native sit at different positions, hence two fallbacks.
   function attachments(S, native) {
     const a = S.attachments;
-    function byLabel() {
+    const groupOf = (el) => (el && (el.closest(".pure-control-group") || el.parentElement)) || null;
+    // 1. The real page: <label id="screenshot-label">Attachments</label> inside its control group,
+    //    wherever that group sits in the form.
+    function byId() {
+      return groupOf(document.getElementById("screenshot-label"));
+    }
+    // 2. Any label saying "Attachments" (a renamed id, a layout change).
+    function byAnyLabel() {
+      const labels = Array.prototype.slice.call(document.querySelectorAll("label, legend"));
+      for (let i = 0; i < labels.length; i++) {
+        if (/^attachments?\s*:?$/i.test((labels[i].textContent || "").trim())) return groupOf(labels[i]);
+      }
+      return null;
+    }
+    // 3. The cage that holds the attached files.
+    function byCage() {
+      const cage = document.querySelector(".screenshot-cage, .thumb-cage");
+      return cage ? groupOf(cage.closest(".screenshot-cage") || cage) : null;
+    }
+    // 4. A child of the fieldset whose text starts with "Attachments".
+    function byFieldsetChild() {
       const fieldset = document.querySelector(a.fieldset);
       if (!fieldset) return null;
       const kids = Array.prototype.slice.call(fieldset.children);
@@ -144,7 +165,7 @@
       return null;
     }
     const byPosition = () => document.querySelector(native ? a.native : a.web);
-    return native ? byLabel() || byPosition() : byPosition() || byLabel();
+    return byId() || byAnyLabel() || byCage() || byFieldsetChild() || byPosition();
   }
 
   window.__A11Y_DRAFTER__ = { firstEl, textOf, elByLabel, el, val, setValue, attachments };

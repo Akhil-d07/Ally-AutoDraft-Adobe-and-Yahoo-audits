@@ -21,6 +21,8 @@
     const tabList = Array.from(els.tabs);
     function activateTab(btn, moveFocus) {
       state.mode = btn.dataset.mode;
+      const sb = document.getElementById("settings-btn");
+      if (sb) sb.removeAttribute("aria-current");
       tabList.forEach((b) => {
         const on = b === btn;
         b.classList.toggle("active", on);
@@ -31,6 +33,26 @@
       if (moveFocus) btn.focus();
       render();
     }
+    const settingsBtn = document.getElementById("settings-btn");
+    let modeBeforeSettings = "DATA";
+    if (settingsBtn) {
+      settingsBtn.addEventListener("click", () => {
+        if (state.mode !== "SETTINGS") modeBeforeSettings = state.mode;
+        state.mode = "SETTINGS";
+        tabList.forEach((b, i) => {
+          b.classList.remove("active");
+          b.setAttribute("aria-selected", "false");
+          b.tabIndex = i === 0 ? 0 : -1;
+        });
+        settingsBtn.setAttribute("aria-current", "page");
+        els.content.setAttribute("aria-labelledby", "settings-btn");
+        render();
+      });
+    }
+    els.leaveSettings = () => {
+      const back = tabList.find((b) => b.dataset.mode === modeBeforeSettings) || tabList[0];
+      activateTab(back, false);
+    };
     tabList.forEach((btn, i) => {
       btn.addEventListener("click", () => activateTab(btn, false));
       btn.addEventListener("keydown", (e) => {
@@ -54,7 +76,14 @@
     refreshCounter();
 
     render();
-    ensureDeviceTypeLoaded().then((loaded) => {
+    Promise.all([loadTableEdits("DATA"), loadTableEdits("AUTOMATION")]).then(() => { if (state.mode === "DATA") render(); }).catch(() => {});
+    storageGet("defaultSetup").then(async (d) => {
+      if (d && d.device && d.project) {
+        await storageSet("deviceTypeSelection", d.device);
+        await storageSet("summaryProjectChoice", d.project);
+      }
+      return ensureDeviceTypeLoaded();
+    }).then((loaded) => {
       if (loaded !== "Desktop Web") render();
     });
   }
@@ -82,29 +111,179 @@
     else if (state.mode === "SUMMARY_UPDATE") renderSummaryUpdateMode();
     else if (state.mode === "CSV_SANITY") renderCsvSanityMode();
     else if (state.mode === "JIRA_STATUS") renderJiraStatusMode();
+    else if (state.mode === "SETTINGS") renderSettingsMode();
   }
 
   // ---------- Manual mode (list + lookup) ----------
 
+  // Percentage of words in `standard` that also appear in `text` (loose, case-insensitive).
+  function wordMatchPercent(text, standard) {
+    const norm = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length > 2);
+    const a = new Set(norm(text));
+    const b = norm(standard);
+    if (!b.length) return 0;
+    return Math.round((b.filter((w) => a.has(w)).length / b.length) * 100);
+  }
+
+  // Best Manual Results entries for the checkpoint shown on the page (SC code first, then title words).
+  function rankManualMatches(checkpointText, summaryText, rows) {
+    const codes = (t) => (String(t || "").match(/\d+\.\d+\.\d+(?:\.[a-z])?/gi) || []).map((c) => c.toLowerCase());
+    const base = (c) => c.replace(/\.[a-z]$/, "");
+    const words = (t) => new Set(String(t || "").toLowerCase().replace(/^\s*[\d.a-z/]+\s*-\s*/, "").replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length > 3));
+    const cpCodes = codes(checkpointText);
+    const cpWords = words(checkpointText);
+    const sumWords = words(summaryText);
+    if (!cpCodes.length && !cpWords.size && !sumWords.size) return [];
+    const scored = (rows || []).map((row) => {
+      const rc = codes(row.checkpoint);
+      let score = 0;
+      cpCodes.forEach((c) => {
+        if (rc.indexOf(c) !== -1) score += 10;
+        else if (rc.map(base).indexOf(base(c)) !== -1) score += 4;
+      });
+      const rw = words(row.checkpoint);
+      let overlap = 0;
+      rw.forEach((w) => { if (cpWords.has(w)) overlap += 1; if (sumWords.has(w)) overlap += 1.5; });
+      score += Math.min(overlap, 8);
+      return { row, score };
+    });
+    return scored.filter((x) => x.score >= 4).sort((a, b) => b.score - a.score).slice(0, 8);
+  }
+
+  // ---------- Editable data: Manual Results + Automation issues ----------
+  //
+  // data.js holds the bundled rows. Anything the user adds / corrects / deletes is kept
+  // separately (chrome.storage.local) and layered on top, so a new version of the tool
+  // never wipes personal changes:
+  //   { added: [row...], edited: { "<id>": {fields...} }, deleted: ["<id>"] }
+  const DATA_TABLES = {
+    DATA: {
+      key: "checkpoint",
+      storageKey: "manualDataEdits",
+      title: "Manual Results",
+      exportName: "manual-results.xlsx",
+      fields: [
+        { key: "checkpoint", label: "Checkpoint", placeholder: "e.g. 1.4.3 - Text contrast is insufficient" },
+        { key: "expected_results", label: "Expected Results", multiline: true },
+        { key: "actual_results", label: "Actual Results", multiline: true },
+      ],
+      aliases: { title: "checkpoint", expected: "expected_results", expectedresult: "expected_results", actual: "actual_results", actualresult: "actual_results" },
+    },
+    AUTOMATION: {
+      key: "automation_title",
+      storageKey: "automationDataEdits",
+      title: "Automation issues",
+      exportName: "automation-issues.xlsx",
+      fields: [
+        { key: "automation_title", label: "Automation title (as shown on the audit page)", placeholder: "e.g. Buttons must have discernible text" },
+        { key: "modified_alternative", label: "Modified title" },
+        { key: "expected_results", label: "Expected Results", multiline: true },
+        { key: "actual_results", label: "Actual Results", multiline: true },
+        { key: "recommendation_to_fix", label: "Remediation Recommendation", multiline: true },
+      ],
+      aliases: { title: "automation_title", modified: "modified_alternative", modifiedtitle: "modified_alternative", expected: "expected_results", expectedresult: "expected_results", actual: "actual_results", actualresult: "actual_results", recommendation: "recommendation_to_fix", remediation: "recommendation_to_fix" },
+    },
+  };
+  const tableState = {};
+  function tstate(name) {
+    if (!tableState[name]) {
+      tableState[name] = { bundled: JSON.parse(JSON.stringify(APP_DATA[name])), edits: { added: [], edited: {}, deleted: [] }, selected: null, flash: "" };
+    }
+    return tableState[name];
+  }
+
+  function applyTableEdits(name, edits) {
+    const st = tstate(name);
+    st.edits = { added: (edits && edits.added) || [], edited: (edits && edits.edited) || {}, deleted: (edits && edits.deleted) || [] };
+    const gone = new Set(st.edits.deleted.map(String));
+    const rows = st.bundled.filter((r) => !gone.has(String(r.id))).map((r) => (st.edits.edited[r.id] ? { ...r, ...st.edits.edited[r.id], id: r.id } : r));
+    APP_DATA[name] = rows.concat(st.edits.added);
+  }
+  async function loadTableEdits(name) {
+    tstate(name);
+    applyTableEdits(name, await storageGet(DATA_TABLES[name].storageKey));
+  }
+  async function saveTableEdits(name, edits) {
+    await storageSet(DATA_TABLES[name].storageKey, edits);
+    applyTableEdits(name, edits);
+  }
+  const normCheckpoint = (t) => String(t || "").replace(/\s+/g, " ").trim().toLowerCase();
+  const nextTableId = (name, extraAdded) => {
+    const st = tstate(name);
+    return st.bundled.concat(extraAdded || st.edits.added).reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) + 1;
+  };
+
+  // Spreadsheet headers are matched loosely: "Expected Results", "expected_results", "Title", ...
+  function tableRowsFromSheet(name, rows) {
+    const cfg = DATA_TABLES[name];
+    const letters = (h) => String(h).toLowerCase().replace(/[^a-z]/g, "");
+    const keyOf = (h) => {
+      const k = letters(h);
+      const f = cfg.fields.find((x) => letters(x.key) === k || letters(x.label) === k);
+      return f ? f.key : cfg.aliases[k] || null;
+    };
+    return rows
+      .map((r) => {
+        const out = {};
+        Object.keys(r).forEach((h) => {
+          const k = keyOf(h);
+          if (k) out[k] = String(r[h] == null ? "" : r[h]);
+        });
+        return out;
+      })
+      .filter((r) => r[cfg.key] && r[cfg.key].trim());
+  }
+
+  // Merges imported rows by their title: same title -> corrected, new title -> added.
+  function mergeTableRows(name, importedRows) {
+    const cfg = DATA_TABLES[name];
+    const edits = JSON.parse(JSON.stringify(tstate(name).edits));
+    let added = 0, updated = 0, unchanged = 0;
+    importedRows.forEach((row) => {
+      const hit = APP_DATA[name].find((r) => normCheckpoint(r[cfg.key]) === normCheckpoint(row[cfg.key]));
+      const next = {};
+      cfg.fields.forEach((f) => { next[f.key] = row[f.key] != null ? row[f.key] : hit ? hit[f.key] || "" : ""; });
+      next[cfg.key] = next[cfg.key].trim();
+      if (hit) {
+        if (cfg.fields.every((f) => (hit[f.key] || "") === next[f.key])) { unchanged++; return; }
+        const ai = edits.added.findIndex((r) => String(r.id) === String(hit.id));
+        if (ai !== -1) edits.added[ai] = { ...edits.added[ai], ...next };
+        else edits.edited[hit.id] = next;
+        updated++;
+      } else {
+        edits.added.push({ id: nextTableId(name, edits.added), ...next });
+        added++;
+      }
+    });
+    return { edits, added, updated, unchanged };
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function renderListMode(tableName) {
     const rows = APP_DATA[tableName];
     const titleKey = "checkpoint";
-    const label = "Select Checkpoint";
 
     const selectorRow = document.createElement("div");
     selectorRow.className = "selector-row";
 
     const labelEl = document.createElement("label");
-    labelEl.textContent = label;
+    labelEl.textContent = "Select Checkpoint";
     labelEl.setAttribute("for", "row-select");
 
     const select = document.createElement("select");
     select.id = "row-select";
 
-    const sorted = [...rows].sort((a, b) =>
-      String(a[titleKey]).localeCompare(String(b[titleKey]))
-    );
-
+    const sorted = [...rows].sort((a, b) => String(a[titleKey]).localeCompare(String(b[titleKey])));
     sorted.forEach((row) => {
       const opt = document.createElement("option");
       opt.value = row.id;
@@ -114,7 +293,9 @@
 
     const countBadge = document.createElement("div");
     countBadge.className = "count-badge";
-    countBadge.textContent = `${rows.length} entries`;
+    const e = tstate(tableName).edits;
+    const customCount = e.added.length + Object.keys(e.edited).length + e.deleted.length;
+    countBadge.textContent = `${rows.length} entries` + (customCount ? ` (${customCount} changed by you)` : "");
 
     selectorRow.appendChild(labelEl);
     selectorRow.appendChild(select);
@@ -126,16 +307,232 @@
     els.content.appendChild(fieldsWrap);
 
     select.addEventListener("change", () => {
-      const row = rows.find((r) => String(r.id) === select.value);
-      renderFields(row, fieldsWrap);
+      tstate(tableName).selected = select.value;
+      renderFields(rows.find((r) => String(r.id) === select.value), fieldsWrap);
     });
 
     if (sorted.length) {
-      select.value = sorted[0].id;
-      renderFields(rows.find((r) => String(r.id) === String(sorted[0].id)), fieldsWrap);
+      const sel = tstate(tableName).selected;
+      const keep = sel && sorted.find((r) => String(r.id) === String(sel));
+      const first = keep || sorted[0];
+      select.value = first.id;
+      renderFields(rows.find((r) => String(r.id) === String(first.id)), fieldsWrap);
     } else {
       fieldsWrap.innerHTML = '<div class="empty-state">No entries found.</div>';
     }
+  }
+
+  // The editor for one table (Settings page): pick an entry, edit / add / delete it,
+  // import / export / reset. `redraw()` re-renders the Settings page after a change.
+  function buildDataEditor(name, redraw) {
+    const cfg = DATA_TABLES[name];
+    const st = tstate(name);
+    const wrap = document.createElement("details");
+    wrap.className = "data-editor";
+    wrap.open = st.selected !== null || !!st.flash;
+    const sum = document.createElement("summary");
+    sum.textContent = `${cfg.title} data (${APP_DATA[name].length} entries)`;
+    wrap.appendChild(sum);
+
+    const mk = (text) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "copy-btn";
+      b.textContent = text;
+      return b;
+    };
+
+    const pickRow = document.createElement("div");
+    pickRow.className = "inline-row";
+    const pickLabel = document.createElement("label");
+    pickLabel.textContent = "Entry:";
+    pickLabel.className = "aligned-label-col";
+    const pick = document.createElement("select");
+    pick.className = "inline-select";
+    pick.id = `edit-pick-${name}`;
+    pickLabel.setAttribute("for", pick.id);
+    [...APP_DATA[name]].sort((a, b) => String(a[cfg.key]).localeCompare(String(b[cfg.key]))).forEach((r) => {
+      const o = document.createElement("option");
+      o.value = r.id;
+      o.textContent = String(r[cfg.key]).slice(0, 90);
+      pick.appendChild(o);
+    });
+    if (st.selected !== null && APP_DATA[name].some((r) => String(r.id) === String(st.selected))) pick.value = st.selected;
+    pickRow.appendChild(pickLabel);
+    pickRow.appendChild(pick);
+    wrap.appendChild(pickRow);
+
+    const bar = document.createElement("div");
+    bar.className = "controls-row";
+    const editBtn = mk("Edit this entry");
+    const addBtn = mk("Add new entry");
+    bar.appendChild(editBtn);
+    bar.appendChild(addBtn);
+    wrap.appendChild(bar);
+
+    const status = document.createElement("div");
+    status.className = "count-badge";
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    wrap.appendChild(status);
+    if (st.flash) { setStatus(status, st.flash, false); st.flash = ""; }
+
+    const formWrap = document.createElement("div");
+    wrap.appendChild(formWrap);
+    const changed = (id) => { st.selected = id != null ? String(id) : null; redraw(); };
+
+    function openForm(row) {
+      formWrap.innerHTML = "";
+      const card = document.createElement("div");
+      card.className = "manual-form";
+      card.setAttribute("role", "group");
+      card.setAttribute("aria-label", row ? `Edit ${cfg.title} entry` : `Add a ${cfg.title} entry`);
+      const inputs = {};
+      cfg.fields.forEach((f) => {
+        const l = document.createElement("label");
+        l.className = "manual-field";
+        const sp = document.createElement("span");
+        sp.textContent = f.label;
+        const el = document.createElement(f.multiline ? "textarea" : "input");
+        if (!f.multiline) el.type = "text";
+        if (f.placeholder) el.placeholder = f.placeholder;
+        el.value = row ? row[f.key] || "" : "";
+        l.appendChild(sp);
+        l.appendChild(el);
+        card.appendChild(l);
+        inputs[f.key] = el;
+      });
+      const btns = document.createElement("div");
+      btns.className = "controls-row";
+      const save = mk("Save");
+      const cancel = mk("Cancel");
+      btns.appendChild(save);
+      btns.appendChild(cancel);
+      let del = null, revert = null;
+      if (row) {
+        const isAdded = st.edits.added.some((r) => String(r.id) === String(row.id));
+        del = mk(isAdded ? "Delete" : "Delete (hide)");
+        btns.appendChild(del);
+        if (!isAdded && st.edits.edited[row.id]) { revert = mk("Revert to original"); btns.appendChild(revert); }
+      }
+      card.appendChild(btns);
+      formWrap.appendChild(card);
+      inputs[cfg.key].focus();
+
+      cancel.addEventListener("click", () => { formWrap.innerHTML = ""; editBtn.focus(); });
+      save.addEventListener("click", async () => {
+        const values = {};
+        cfg.fields.forEach((f) => { values[f.key] = inputs[f.key].value; });
+        values[cfg.key] = values[cfg.key].trim();
+        if (!values[cfg.key]) { setStatus(status, `${cfg.fields[0].label} can't be empty.`, true); inputs[cfg.key].focus(); return; }
+        const dup = APP_DATA[name].find((r) => normCheckpoint(r[cfg.key]) === normCheckpoint(values[cfg.key]) && (!row || String(r.id) !== String(row.id)));
+        if (dup) { setStatus(status, "Another entry already has this exact title — edit that one instead.", true); inputs[cfg.key].focus(); return; }
+        const edits = JSON.parse(JSON.stringify(st.edits));
+        let id;
+        if (!row) {
+          id = nextTableId(name);
+          edits.added.push({ id, ...values });
+        } else {
+          id = row.id;
+          const ai = edits.added.findIndex((r) => String(r.id) === String(row.id));
+          if (ai !== -1) edits.added[ai] = { id, ...values };
+          else edits.edited[id] = values;
+        }
+        await saveTableEdits(name, edits);
+        st.flash = row ? "Saved." : "Entry added.";
+        changed(id);
+      });
+      if (del) {
+        let armed = false;
+        del.addEventListener("click", async () => {
+          if (!armed) { armed = true; del.textContent = "Click again to confirm"; return; }
+          const edits = JSON.parse(JSON.stringify(st.edits));
+          const ai = edits.added.findIndex((r) => String(r.id) === String(row.id));
+          if (ai !== -1) edits.added.splice(ai, 1);
+          else {
+            delete edits.edited[row.id];
+            if (edits.deleted.map(String).indexOf(String(row.id)) === -1) edits.deleted.push(row.id);
+          }
+          await saveTableEdits(name, edits);
+          st.flash = "Entry deleted.";
+          changed(null);
+          st.selected = null;
+        });
+      }
+      if (revert) {
+        revert.addEventListener("click", async () => {
+          const edits = JSON.parse(JSON.stringify(st.edits));
+          delete edits.edited[row.id];
+          await saveTableEdits(name, edits);
+          st.flash = "Reverted to the original.";
+          changed(row.id);
+        });
+      }
+    }
+    editBtn.addEventListener("click", () => {
+      const row = APP_DATA[name].find((r) => String(r.id) === pick.value);
+      if (!row) { setStatus(status, "Pick an entry first.", true); return; }
+      openForm(row);
+    });
+    addBtn.addEventListener("click", () => openForm(null));
+
+    const tools = document.createElement("details");
+    tools.className = "grammar-words";
+    const tsum = document.createElement("summary");
+    tsum.textContent = "Import / export / reset";
+    tools.appendChild(tsum);
+    const toolRow = document.createElement("div");
+    toolRow.className = "controls-row";
+    tools.appendChild(toolRow);
+
+    const exportBtn = mk("Export to Excel");
+    exportBtn.addEventListener("click", () => {
+      if (typeof XLSX === "undefined") { setStatus(status, "Excel library not loaded.", true); return; }
+      const data = APP_DATA[name].map((r) => { const o = {}; cfg.fields.forEach((f) => { o[f.key] = r[f.key] || ""; }); return o; });
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), cfg.title.slice(0, 30));
+      const out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+      downloadBlob(new Blob([out], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), cfg.exportName);
+      setStatus(status, `Exported ${data.length} entries. Edit the file in Excel, then use Import to bring the changes back.`, false);
+    });
+    const importLabel = document.createElement("label");
+    importLabel.className = "upload-btn";
+    importLabel.textContent = "Import Excel / CSV";
+    const importInput = document.createElement("input");
+    importInput.type = "file";
+    importInput.accept = ".xlsx,.xls,.csv";
+    importInput.style.display = "none";
+    importLabel.appendChild(importInput);
+    importInput.addEventListener("change", async () => {
+      const file = importInput.files && importInput.files[0];
+      importInput.value = "";
+      if (!file) return;
+      try {
+        if (typeof XLSX === "undefined") throw new Error("Excel library not loaded.");
+        const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+        const imported = tableRowsFromSheet(name, XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" }));
+        if (!imported.length) throw new Error(`No rows found. The first sheet needs a "${cfg.key}" column.`);
+        const m = mergeTableRows(name, imported);
+        await saveTableEdits(name, m.edits);
+        st.flash = `Imported: ${m.added} added, ${m.updated} corrected, ${m.unchanged} unchanged.`;
+        changed(null);
+      } catch (err) {
+        setStatus(status, "Import failed: " + err.message, true);
+      }
+    });
+    const resetBtn = mk("Reset all my changes");
+    let armed = false;
+    resetBtn.addEventListener("click", async () => {
+      if (!armed) { armed = true; resetBtn.textContent = "Click again to confirm"; return; }
+      await saveTableEdits(name, { added: [], edited: {}, deleted: [] });
+      st.flash = "All your changes were removed.";
+      changed(null);
+    });
+    toolRow.appendChild(exportBtn);
+    toolRow.appendChild(importLabel);
+    toolRow.appendChild(resetBtn);
+    wrap.appendChild(tools);
+    return wrap;
   }
 
   function renderFields(row, container) {
@@ -283,8 +680,8 @@
       fieldset: "#issue-more-info > fieldset",
       web: "#issue-more-info > fieldset > div:nth-child(6)",
       native: "#issue-more-info > fieldset > div:nth-child(7)",
-      // Each attached file has an edit field with an id like this.
-      files: '[id^="ws-assure-generated-"]',
+      // Each attached file has a thumbnail block with a Name field (id like this).
+      files: '[id^="ws-assure-generated-"], .thumb-cage, input.filename, img.image-preview',
     },
   };
 
@@ -1371,6 +1768,11 @@
       syncOutput: null, // set by the Automation tab
       isEnabled: () => enabled,
       getText: () => textarea.value.trim(),
+      setText(v) {
+        textarea.value = String(v || "");
+        renderMatch();
+        notify();
+      },
       load(src) {
         source = src;
         render();
@@ -1785,6 +2187,53 @@
       .toLowerCase();
   }
 
+  // ---- Desktop Web: "Chrome on Windows" tool line ----
+  //
+  // Reflow (1.4.10), Resize Text (1.4.4) and Text Spacing (1.4.12) are tested
+  // with plain browser zoom, no assistive technology, so the last (unlabeled)
+  // line of Context must read just "Chrome on Windows". It is left alone for
+  // every other checkpoint.
+  const BROWSER_ONLY_SC_CODES = ["1.4.10", "1.4.4", "1.4.12"];
+  const BROWSER_ONLY_TOOL_LINE = "Chrome on Windows";
+
+  function isBrowserOnlyCheckpoint(checkpointText) {
+    return BROWSER_ONLY_SC_CODES.indexOf(extractScCode(checkpointText)) !== -1;
+  }
+
+  // Whether the Desktop Web / Adobe rule above applies to this issue.
+  function usesBrowserOnlyToolLine(deviceType, project, checkpointText) {
+    return deviceType === "Desktop Web" && project !== "yahoo" && isBrowserOnlyCheckpoint(checkpointText);
+  }
+
+  // The unlabeled last line of Context (""  when there isn't one — e.g. the
+  // section ends on "Assistive Technology: NVDA ..." or has no lines at all).
+  function readContextToolLine(detailsText) {
+    const parsed = parseContextFromDetails(detailsText);
+    if (!parsed) return "";
+    const lines = String(detailsText).slice(parsed.sectionStart, parsed.sectionEnd).replace(/\s+$/, "").split("\n");
+    const last = (lines[lines.length - 1] || "").trim();
+    return lines.length > 1 && last && !/^[^:]{1,40}:/.test(last) ? last : "";
+  }
+
+  // Sets that last line to "Chrome on Windows": replaces an existing unlabeled
+  // last line, or adds one when the line is missing. Nothing else in Details
+  // (including the Assistive Technology line) is touched.
+  function setBrowserOnlyToolLine(detailsText) {
+    const str = String(detailsText || "");
+    const parsed = parseContextFromDetails(str);
+    if (!parsed) return { text: str, changed: false, found: false };
+    const section = str.slice(parsed.sectionStart, parsed.sectionEnd);
+    const trailing = (section.match(/\s*$/) || [""])[0];
+    const lines = section.slice(0, section.length - trailing.length).split("\n");
+    const last = (lines[lines.length - 1] || "").trim();
+    const hasToolLine = lines.length > 1 && last && !/^[^:]{1,40}:/.test(last);
+    if (hasToolLine && last === BROWSER_ONLY_TOOL_LINE) return { text: str, changed: false, found: true };
+    if (hasToolLine) lines[lines.length - 1] = BROWSER_ONLY_TOOL_LINE;
+    else lines.push(BROWSER_ONLY_TOOL_LINE);
+    const text = str.slice(0, parsed.sectionStart) + lines.join("\n") + trailing + str.slice(parsed.sectionEnd);
+    return { text, changed: true, found: true };
+  }
+
   // Determines the exact Step 1 wording an issue is required to have:
   //   - Reflow (1.4.10) / Resize Text (1.4.4) / Text Spacing (1.4.12): tested
   //     via plain browser zoom, not AT — Step 1 must be "Open the chrome
@@ -1794,8 +2243,7 @@
   //   - Everything else (Keyboard/no AT): Step 1 must be "Open the
   //     above-mentioned URL."
   function determineStepOneRequirement(detailsText, checkpointText) {
-    const scCode = extractScCode(checkpointText);
-    if (scCode === "1.4.10" || scCode === "1.4.4" || scCode === "1.4.12") {
+    if (isBrowserOnlyCheckpoint(checkpointText)) {
       return { category: "browser-only", expectedText: "Open the chrome browser." };
     }
     const issueType = determineIssueTypeFromContext(detailsText);
@@ -2220,17 +2668,15 @@
     });
 
     results.push({
-      name: native ? "Attachments" : "Attachments: Screenshot",
+      name: "Attachments",
       ok: !!hasScreenshot,
       detail: hasScreenshot
         ? ""
         : screenshotFound
-        ? native
-          ? "The Attachments section was found but nothing is attached."
-          : "The screenshot upload area was found but appears empty."
-        : native
-        ? `Couldn't find the Attachments section on the page (looked for the "Attachments" label, then ${PAGE_SELECTORS.attachments.native}).`
-        : `Couldn't find the Attachments section (${PAGE_SELECTORS.attachments.web}) on the page.`,
+        ? "The Attachments section was found but nothing is attached."
+        : `Couldn't find the Attachments section on the page (looked for the "Attachments" label, then ${
+            native ? PAGE_SELECTORS.attachments.native : PAGE_SELECTORS.attachments.web
+          }).`,
     });
 
     // Description is optional: only check it when a "Description:" heading is present.
@@ -2558,7 +3004,7 @@
   // (kept in sync with the page) or a plain `{ value }` holder. customPrefix,
   // if provided, means Summary Format is checked against ONLY that custom
   // pattern instead of the normal Adobe/Yahoo convention.
-  async function runSanityCheckNow({ project, summaryEl, detailsEl, outputEl, customPrefix, onClean, native }) {
+  async function runSanityCheckNow({ project, summaryEl, detailsEl, outputEl, customPrefix, onClean, onResult, native }) {
     try {
       const tab = await getTargetTab();
       if (!tab || !tab.id) throw new Error("No active browser tab found.");
@@ -2577,11 +3023,12 @@
       });
       renderSanityResults(outputEl, checks, {
         onCorrect: (selected) =>
-          applySanityCorrections({ project, summaryEl, detailsEl, outputEl, selected, customPrefix, onClean, native }),
+          applySanityCorrections({ project, summaryEl, detailsEl, outputEl, selected, customPrefix, onClean, onResult, native }),
       });
       // "Clean" means every check passed on THIS run — whether that's the very
       // first run right after Update, or a later run after Correct fixed
       // everything. onClean is optional; only the Summary Update tab uses it.
+      if (onResult) onResult(checks);
       if (onClean && checks.every((c) => c.ok)) onClean();
     } catch (err) {
       outputEl.innerHTML = "";
@@ -2595,7 +3042,7 @@
   // Applies the fixes for just the checked failed items, writes the
   // corrected Summary/Details back to the live page, syncs summaryEl/detailsEl
   // to match, then immediately re-runs Sanity so the panel reflects the fix.
-  async function applySanityCorrections({ project, summaryEl, detailsEl, outputEl, selected, customPrefix, onClean, native }) {
+  async function applySanityCorrections({ project, summaryEl, detailsEl, outputEl, selected, customPrefix, onClean, onResult, native }) {
     const tab = await getTargetTab();
     if (!tab || !tab.id) throw new Error("No active browser tab found.");
 
@@ -2647,20 +3094,20 @@
       console.log("Correct: skipped already-resolved check(s):", skipped.join(", "));
     }
 
-    await runSanityCheckNow({ project, summaryEl, detailsEl, outputEl, customPrefix, onClean, native });
+    await runSanityCheckNow({ project, summaryEl, detailsEl, outputEl, customPrefix, onClean, onResult, native });
   }
 
   // Kicks off the first Sanity run 1 second after a write (giving the page a
   // moment to settle), against whatever's currently in summaryEl.value/
   // detailsEl.value.
-  function scheduleSanityCheck({ project, summaryEl, detailsEl, outputEl, customPrefix, onClean, native }) {
+  function scheduleSanityCheck({ project, summaryEl, detailsEl, outputEl, customPrefix, onClean, onResult, native }) {
     outputEl.innerHTML = "";
     const waitingLine = document.createElement("div");
     waitingLine.className = "count-badge";
     waitingLine.textContent = "Performing sanity for this issue\u2026 (waiting for the page to update)";
     outputEl.appendChild(waitingLine);
     setTimeout(() => {
-      runSanityCheckNow({ project, summaryEl, detailsEl, outputEl, customPrefix, onClean, native });
+      runSanityCheckNow({ project, summaryEl, detailsEl, outputEl, customPrefix, onClean, onResult, native });
     }, 1000);
   }
 
@@ -3222,12 +3669,19 @@
     let nativeContextState = { locked: false, text: "" }; // pasted Environment & Context block, per device type, persisted via chrome.storage
     let currentTitleText = ""; // Summary title with any prefix/screen/elements wrapper removed (set by regenerate)
 
+    // Everything that is set once per issue type sits in one compact "Setup"
+    // card: Device Type, Project, Custom prefix, Yahoo Platform, Native context.
+    const setupCard = document.createElement("section");
+    setupCard.className = "setup-card";
+    setupCard.setAttribute("aria-label", "Setup");
+    els.content.appendChild(setupCard);
+
     const deviceTypeRow = buildDeviceTypeRow(() => {
       loadNativeContextState();
       refreshDescPanelForDevice();
       refreshAllStatusChecks();
     });
-    els.content.appendChild(deviceTypeRow);
+    setupCard.appendChild(deviceTypeRow);
 
     const radioRow = document.createElement("div");
     radioRow.className = "inline-row";
@@ -3239,11 +3693,14 @@
       () => summaryProject,
       async (project) => {
         summaryProject = project;
+        storageSet("summaryProjectChoice", project);
         if (summaryCustomPrefixManager) await summaryCustomPrefixManager.reload();
         refreshAllStatusChecks();
       }
     ).forEach((el) => radioRow.appendChild(el));
-    els.content.appendChild(radioRow);
+    setupCard.appendChild(radioRow);
+
+    setupCard.appendChild(radioRow);
 
     const summaryCustomPrefixManager = buildCustomPrefixManager(
       "summaryUpdate",
@@ -3252,8 +3709,14 @@
         refreshAllStatusChecks();
       }
     );
-    els.content.appendChild(summaryCustomPrefixManager.row);
-    els.content.appendChild(summaryCustomPrefixManager.fieldRow);
+    setupCard.appendChild(summaryCustomPrefixManager.row);
+    setupCard.appendChild(summaryCustomPrefixManager.fieldRow);
+    storageGet("summaryProjectChoice").then((p) => {
+      if (p && p !== summaryProject) {
+        const radio = radioRow.querySelector(`input[type=radio][value="${p}"]`);
+        if (radio) { radio.checked = true; radio.dispatchEvent(new Event("change")); }
+      }
+    });
 
     // ---- Platform field with lock icon (Yahoo only) ----
     const platformRow = document.createElement("div");
@@ -3278,7 +3741,7 @@
     platformRow.appendChild(platformLabel);
     platformRow.appendChild(platformInput);
     platformRow.appendChild(lockBtn);
-    els.content.appendChild(platformRow);
+    setupCard.appendChild(platformRow);
 
     async function loadPlatformState() {
       const stored = await storageGet("summaryUpdatePlatform");
@@ -3385,7 +3848,7 @@
     nativeToolRow.appendChild(nativeToolSelect);
     nativePanel.appendChild(nativeToolRow);
 
-    els.content.appendChild(nativePanel);
+    setupCard.appendChild(nativePanel);
 
     // Output preview — appended further down, next to the other outputs.
     const nativeContextBlock = buildFieldBlock("Environment & Context (Native format)", "");
@@ -3574,7 +4037,14 @@
     clearBtn.type = "button";
     clearBtn.textContent = "Clear";
 
+    const fixBtn = document.createElement("button");
+    fixBtn.className = "action-btn";
+    fixBtn.type = "button";
+    fixBtn.textContent = "Get Data + Update";
+    fixBtn.title = "Reads the page, then writes the corrected Summary and Details, then runs Sanity";
+
     actionRow.appendChild(getDataBtn);
+    actionRow.appendChild(fixBtn);
     actionRow.appendChild(clearBtn);
     els.content.appendChild(actionRow);
 
@@ -3603,6 +4073,10 @@
     platformCheckMsg.style.display = "none";
     errorsSection.appendChild(platformCheckMsg);
 
+    const toolLineCheckMsg = document.createElement("div");
+    toolLineCheckMsg.className = "count-badge";
+    errorsSection.appendChild(toolLineCheckMsg);
+
     const stepOneUrlCheckMsg = document.createElement("div");
     stepOneUrlCheckMsg.className = "count-badge";
     errorsSection.appendChild(stepOneUrlCheckMsg);
@@ -3621,6 +4095,297 @@
 
     errorsSection.setAttribute("aria-live", "polite"); // status/check changes are announced
     els.content.appendChild(errorsSection);
+
+    // ---- Grammar (Chrome's built-in on-device AI; see grammar.js) ----
+    // Runs after Get Data on the Summary title and, when ticked, the Description.
+    // Suggestions are never applied automatically: each one has an Apply button.
+    const GRAMMAR_PREF_KEY = "grammarCheckEnabled";
+    let grammarRun = 0; // newest run wins; older results are dropped
+    let grammarEnabled = true;
+    let grammarItems = [];
+    // Detail-line fixes already applied, re-applied after a repeat Get Data (the page
+    // still holds the old text until Update is clicked).
+    let grammarAppliedFixes = [];
+
+    const grammarSection = document.createElement("div");
+    grammarSection.className = "errors-section grammar-section";
+    const grammarHeading = document.createElement("div");
+    grammarHeading.className = "errors-heading";
+    grammarHeading.textContent = "Grammar";
+    grammarSection.appendChild(grammarHeading);
+
+    const grammarControls = document.createElement("div");
+    grammarControls.className = "inline-row grammar-controls";
+    const grammarAgainBtn = document.createElement("button");
+    grammarAgainBtn.type = "button";
+    grammarAgainBtn.className = "copy-btn";
+    grammarAgainBtn.textContent = "Check again";
+    const grammarAllBtn = document.createElement("button");
+    grammarAllBtn.type = "button";
+    grammarAllBtn.className = "copy-btn";
+    grammarAllBtn.textContent = "Apply all";
+    grammarAllBtn.style.display = "none";
+    grammarControls.appendChild(grammarAgainBtn);
+    grammarControls.appendChild(grammarAllBtn);
+    grammarSection.appendChild(grammarControls);
+
+    const grammarStatus = document.createElement("div");
+    grammarStatus.className = "count-badge";
+    grammarStatus.setAttribute("role", "status");
+    grammarStatus.setAttribute("aria-live", "polite");
+    grammarSection.appendChild(grammarStatus);
+    const grammarList = document.createElement("div");
+    grammarList.className = "grammar-list";
+    grammarList.tabIndex = 0; // scrollable region: reachable by keyboard
+    grammarList.setAttribute("role", "region");
+    grammarList.setAttribute("aria-label", "Grammar suggestions");
+    grammarSection.appendChild(grammarList);
+
+    // The on/off switch and "Words to never flag" live in Settings; they are read on every run.
+    async function loadGrammarPrefs() {
+      const pref = await storageGet(GRAMMAR_PREF_KEY);
+      grammarEnabled = pref && typeof pref.enabled === "boolean" ? pref.enabled : true;
+      const g = await storageGet("grammarGlossary");
+      GrammarCheck.setGlossary(((g && g.text) || "").split(/[,\n]/));
+    }
+    // Optional: why Chrome's AI isn't on, and how to switch it on.
+    const grammarWhy = document.createElement("details");
+    grammarWhy.className = "grammar-words";
+    grammarWhy.style.display = "none";
+    const grammarWhySum = document.createElement("summary");
+    grammarWhySum.textContent = "Why isn't Chrome AI on? (optional)";
+    const grammarWhyBody = document.createElement("div");
+    grammarWhyBody.className = "count-badge";
+    grammarWhy.appendChild(grammarWhySum);
+    grammarWhy.appendChild(grammarWhyBody);
+    grammarSection.appendChild(grammarWhy);
+    async function fillGrammarWhy() {
+      let d = null;
+      try { d = await GrammarCheck.diagnose(); } catch (e) { /* ignore */ }
+      grammarWhyBody.textContent =
+        "Grammar fixes already work without it (built-in rules). Chrome AI adds smarter fixes but needs a recent desktop Chrome, about 22 GB free disk and a capable GPU/RAM. " +
+        "To try it: open chrome://flags, set \"Prompt API for Gemini Nano\" and \"Enable on device model\" (optimization-guide-on-device-model) to Enabled, restart Chrome, then click Check again. " +
+        (d ? `Detected here: Proofreader = ${d.proofreader}; Prompt API = ${d.languageModel}.` : "");
+    }
+    els.content.appendChild(grammarSection);
+
+    function renderGrammarDiff(container, original, corrected) {
+      container.innerHTML = "";
+      GrammarCheck.diffWords(original, corrected).forEach((seg, i, all) => {
+        if (seg.k === "same") {
+          container.appendChild(document.createTextNode(seg.t));
+        } else {
+          const el = document.createElement(seg.k === "del" ? "del" : "ins");
+          el.textContent = seg.t;
+          container.appendChild(el);
+        }
+        if (i < all.length - 1) container.appendChild(document.createTextNode(" "));
+      });
+    }
+
+    function applyGrammarItem(item) {
+      if (item.kind === "detail") {
+        if (!lastExtracted) return false;
+        const next = GrammarCheck.applyDetailCorrection(lastExtracted.details, item.line, item.corrected);
+        if (next === null) {
+          setStatus(grammarStatus, `Couldn't find that ${item.label} line any more \u2014 click Get Data again.`, true);
+          return false;
+        }
+        lastExtracted.details = next;
+        grammarAppliedFixes.push({ line: item.line, corrected: item.corrected });
+        refreshAllStatusChecks();
+        return true;
+      }
+      if (item.key === "summary") {
+        if (originalSummary !== null && originalSummary.indexOf(item.original) !== -1) {
+          originalSummary = originalSummary.replace(item.original, item.corrected);
+        } else if (resultTextarea.value.indexOf(item.original) !== -1) {
+          resultTextarea.value = resultTextarea.value.replace(item.original, item.corrected);
+        } else {
+          setStatus(grammarStatus, "Couldn't find the original Summary text any more \u2014 click Get Data again.", true);
+          return false;
+        }
+        refreshAllStatusChecks();
+      } else {
+        if (descPanel.getText() !== item.original) {
+          setStatus(grammarStatus, "The Description was edited since the check \u2014 use Check again.", true);
+          return false;
+        }
+        descPanel.setText(item.corrected);
+      }
+      return true;
+    }
+
+    function renderGrammarSuggestions() {
+      grammarList.innerHTML = "";
+      grammarAllBtn.style.display = grammarItems.length > 1 ? "" : "none";
+      grammarItems.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "grammar-item";
+        const title = document.createElement("div");
+        title.className = "grammar-item-title";
+        title.textContent = item.label;
+        const diff = document.createElement("div");
+        diff.className = "grammar-diff";
+        renderGrammarDiff(diff, item.original, item.corrected);
+        const btns = document.createElement("div");
+        btns.className = "inline-row";
+        const apply = document.createElement("button");
+        apply.type = "button";
+        apply.className = "copy-btn";
+        apply.textContent = "Apply";
+        apply.setAttribute("aria-label", `Apply the grammar correction to the ${item.label}`);
+        const dismiss = document.createElement("button");
+        dismiss.type = "button";
+        dismiss.className = "copy-btn";
+        dismiss.textContent = "Dismiss";
+        dismiss.setAttribute("aria-label", `Dismiss the grammar suggestion for the ${item.label}`);
+        apply.addEventListener("click", () => {
+          if (!applyGrammarItem(item)) return;
+          grammarItems = grammarItems.filter((x) => x !== item);
+          renderGrammarSuggestions();
+          setStatus(
+            grammarStatus,
+            grammarItems.length ? `${item.label} corrected. ${grammarItems.length} suggestion left.` : `${item.label} corrected. No more suggestions.`,
+            false
+          );
+        });
+        dismiss.addEventListener("click", () => {
+          grammarItems = grammarItems.filter((x) => x !== item);
+          renderGrammarSuggestions();
+          setStatus(grammarStatus, grammarItems.length ? "Suggestion dismissed." : "No more suggestions.", false);
+        });
+        btns.appendChild(apply);
+        btns.appendChild(dismiss);
+        card.appendChild(title);
+        card.appendChild(diff);
+        card.appendChild(btns);
+        grammarList.appendChild(card);
+      });
+    }
+
+    grammarAllBtn.addEventListener("click", () => {
+      let done = 0;
+      let failed = 0;
+      grammarItems.slice().forEach((item) => {
+        if (applyGrammarItem(item)) {
+          done++;
+          grammarItems = grammarItems.filter((x) => x !== item);
+        } else failed++;
+      });
+      renderGrammarSuggestions();
+      setStatus(grammarStatus, `Applied ${done} correction${done === 1 ? "" : "s"}.` + (failed ? ` ${failed} could not be applied \u2014 use Check again.` : ""), failed > 0);
+    });
+
+    // fromUserClick: true when the click itself should be allowed to start the one-time model download.
+    async function runGrammarCheck(fromUserClick) {
+      const run = ++grammarRun;
+      grammarItems = [];
+      grammarList.innerHTML = "";
+      if (typeof GrammarCheck !== "undefined") await loadGrammarPrefs();
+      if (run !== grammarRun) return;
+      if (!grammarEnabled && !fromUserClick) {
+        setStatus(grammarStatus, "Grammar check is off (turn it on in Settings).", false);
+        return;
+      }
+      if (typeof GrammarCheck === "undefined") {
+        setStatus(grammarStatus, "Grammar module (grammar.js) didn't load \u2014 reload the extension.", true);
+        return;
+      }
+      const texts = [];
+      if (currentTitleText.trim()) texts.push({ key: "summary", label: "Summary", text: currentTitleText.trim() });
+      if (descPanel.isEnabled() && descPanel.getText()) texts.push({ key: "description", label: "Description", text: descPanel.getText() });
+      if (lastExtracted) {
+        GrammarCheck.extractDetailLines(lastExtracted.details).forEach((line) =>
+          texts.push({ key: line.key, label: line.label, text: line.original, kind: "detail", line })
+        );
+      }
+      if (!texts.length) {
+        setStatus(grammarStatus, "Nothing to check yet \u2014 click Get Data first.", false);
+        return;
+      }
+      try {
+        let det = { engine: null, state: "unsupported" };
+        try { det = await GrammarCheck.detect(); } catch (e) { /* rules only */ }
+        if (run !== grammarRun) return;
+        // The AI model is a few GB. Never start that download from Get Data on its own;
+        // only an explicit "Check again" click may. The built-in rules always run.
+        const aiReady = !!det.engine && (det.state === "available" || fromUserClick);
+        const inputs = texts.map((t) => t.text);
+        const toItems = (res) => {
+          const out = [];
+          res.forEach((r, i) => {
+            if (r.ok && r.changed) out.push({ key: texts[i].key, label: texts[i].label, kind: texts[i].kind, line: texts[i].line, original: r.original, corrected: r.corrected });
+          });
+          return out;
+        };
+        const plural = (n) => `${n} grammar suggestion${n === 1 ? "" : "s"}`;
+
+        // 1. The built-in rules answer straight away, so you never wait on the AI.
+        const base = GrammarCheck.checkRules(inputs);
+        grammarItems = toItems(base);
+        const shownItems = grammarItems; // if you Apply / Dismiss, this array is replaced
+        renderGrammarSuggestions();
+        const rulesLine = () =>
+          grammarItems.length ? `${plural(grammarItems.length)} (built-in rules) \u2014 review and Apply.` : "No grammar issues found (built-in rules).";
+
+        if (!aiReady) {
+          let aiNote = "";
+          if (det.engine && det.state === "downloadable") aiNote = " Chrome AI is not downloaded \u2014 click Check again to add it (optional).";
+          else if (!det.engine) aiNote = " Chrome AI isn't available here \u2014 see below (optional).";
+          grammarWhy.style.display = !det.engine ? "" : "none";
+          if (!det.engine) fillGrammarWhy();
+          setStatus(grammarStatus, rulesLine() + aiNote, false);
+          return;
+        }
+
+        // 2. Chrome AI refines them in the background, with a time limit.
+        grammarWhy.style.display = "none";
+        setStatus(grammarStatus, rulesLine() + " Chrome AI is checking too\u2026", false);
+        let refined = null;
+        let aiFailure = "";
+        try {
+          refined = await Promise.race([
+            GrammarCheck.refine(base, inputs, {
+              engine: det.engine,
+              onProgress: (frac) => {
+                if (run !== grammarRun) return;
+                const pct = Math.round((frac || 0) * 100);
+                setStatus(
+                  grammarStatus,
+                  pct >= 100
+                    ? "Chrome AI model downloaded \u2014 loading it, this can take a minute (the suggestions above are from the built-in rules)\u2026"
+                    : `Downloading Chrome AI model\u2026 ${pct}% (the suggestions above are from the built-in rules)`,
+                  false
+                );
+              },
+            }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("it took longer than 2 minutes")), 120000)),
+          ]);
+        } catch (aiErr) {
+          aiFailure = aiErr && aiErr.message ? aiErr.message : String(aiErr);
+        }
+        if (run !== grammarRun) return;
+        if (!refined) {
+          setStatus(grammarStatus, `${rulesLine()} Chrome AI couldn't finish (${aiFailure}) \u2014 the built-in rules are used.`, false);
+        } else if (grammarItems !== shownItems) {
+          setStatus(grammarStatus, `Chrome AI finished, but you had already changed the suggestions, so they were left as they are. Click Check again to include the AI.`, false);
+        } else {
+          grammarItems = toItems(refined);
+          renderGrammarSuggestions();
+          setStatus(
+            grammarStatus,
+            grammarItems.length ? `${plural(grammarItems.length)} (rules + Chrome AI) \u2014 review and Apply.` : "No grammar issues found (rules + Chrome AI).",
+            false
+          );
+        }
+      } catch (err) {
+        if (run !== grammarRun) return;
+        setStatus(grammarStatus, "Grammar check couldn't run: " + (err && err.message ? err.message : err), true);
+      }
+    }
+
+    grammarAgainBtn.addEventListener("click", () => runGrammarCheck(true));
     els.content.appendChild(descSection);
 
     const resultBlock = buildFieldBlock("Updated Summary", "");
@@ -3670,8 +4435,12 @@
 
     const addAnotherCheckbox = document.createElement("input");
     addAnotherCheckbox.type = "checkbox";
+    addAnotherCheckbox.checked = true; // on by default; remembered (and also in Settings)
+    storageGet("autoClearAfterIssue").then((v) => { if (v && typeof v.enabled === "boolean") addAnotherCheckbox.checked = v.enabled; });
+    addAnotherCheckbox.addEventListener("change", () => storageSet("autoClearAfterIssue", { enabled: addAnotherCheckbox.checked }));
     addAnotherLabel.appendChild(addAnotherCheckbox);
-    addAnotherLabel.appendChild(document.createTextNode("Add another issue"));
+    addAnotherLabel.appendChild(document.createTextNode("Clear for next issue"));
+    addAnotherLabel.title = "After an Update with a clean Sanity result, clear everything here so the next issue starts fresh";
     applyRow.appendChild(addAnotherLabel);
 
     els.content.appendChild(applyRow);
@@ -3686,9 +4455,163 @@
     sanityHeading.className = "errors-heading";
     sanityHeading.textContent = "Sanity";
     sanitySection.appendChild(sanityHeading);
+    // Gate banner: red until every Sanity check passes, so a failing issue is never missed.
+    const gateBanner = document.createElement("div");
+    gateBanner.className = "count-badge";
+    gateBanner.setAttribute("role", "status");
+    gateBanner.setAttribute("aria-live", "polite");
+    sanitySection.appendChild(gateBanner);
+    function reportSanityGate(checks) {
+      const failed = checks.filter((c) => !c.ok);
+      if (failed.length) {
+        setStatus(gateBanner, `Needs attention: ${failed.length} Sanity check${failed.length === 1 ? "" : "s"} failed \u2014 fix ${failed.length === 1 ? "it" : "them"} before moving to the next issue.${queueState.active ? " The queue is paused." : ""}`, true);
+      } else {
+        setStatus(gateBanner, "Sanity clean \u2014 this issue is ready.", false);
+      }
+    }
     const sanityOutput = buildSanityOutputBlock();
     sanitySection.appendChild(sanityOutput);
     els.content.appendChild(sanitySection);
+    // Nothing to show until the first Update, so keep the empty box out of the way.
+    const syncSanityVisibility = () => {
+      sanitySection.style.display = sanityOutput.textContent.trim() ? "" : "none";
+    };
+    new MutationObserver(syncSanityVisibility).observe(sanityOutput, { childList: true, subtree: true, characterData: true });
+    syncSanityVisibility();
+
+    // ---- Issue queue: paste page URLs, the tool walks through them one by one ----
+    const queueState = { urls: [], index: -1, active: false };
+    const queueDetails = document.createElement("details");
+    queueDetails.className = "grammar-words";
+    const queueSum = document.createElement("summary");
+    queueSum.textContent = "Issue queue (optional)";
+    const queueInput = document.createElement("textarea");
+    queueInput.rows = 3;
+    queueInput.spellcheck = false;
+    queueInput.placeholder = "Paste issue page URLs, one per line";
+    queueInput.setAttribute("aria-label", "Issue page URLs, one per line");
+    const queueRow = document.createElement("div");
+    queueRow.className = "controls-row";
+    const queueStart = document.createElement("button");
+    queueStart.type = "button"; queueStart.className = "copy-btn"; queueStart.textContent = "Start queue";
+    const queueNext = document.createElement("button");
+    queueNext.type = "button"; queueNext.className = "copy-btn"; queueNext.textContent = "Skip to next";
+    const queueStop = document.createElement("button");
+    queueStop.type = "button"; queueStop.className = "copy-btn"; queueStop.textContent = "Stop";
+    queueRow.appendChild(queueStart); queueRow.appendChild(queueNext); queueRow.appendChild(queueStop);
+    const queueStatus = document.createElement("div");
+    queueStatus.className = "count-badge";
+    queueStatus.setAttribute("role", "status");
+    queueStatus.setAttribute("aria-live", "polite");
+    queueDetails.appendChild(queueSum);
+    queueDetails.appendChild(queueInput);
+    queueDetails.appendChild(queueRow);
+    queueDetails.appendChild(queueStatus);
+    els.content.appendChild(queueDetails);
+    storageGet("issueQueueText").then((v) => { if (v && typeof v.text === "string" && !queueInput.value) queueInput.value = v.text; });
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    async function openQueueUrl(url) {
+      const tab = await getTargetTab();
+      if (!tab || !tab.id) throw new Error("No active browser tab found.");
+      await chrome.tabs.update(tab.id, { url });
+      for (let i = 0; i < 60; i++) {
+        await sleep(500);
+        const t = await chrome.tabs.get(tab.id);
+        if (t && t.status === "complete") break;
+      }
+    }
+    async function advanceQueue() {
+      queueState.index++;
+      if (queueState.index >= queueState.urls.length) {
+        queueState.active = false;
+        setStatus(queueStatus, `Queue finished — ${queueState.urls.length} issue${queueState.urls.length === 1 ? "" : "s"} done.`, false);
+        return;
+      }
+      setStatus(queueStatus, `Opening issue ${queueState.index + 1} of ${queueState.urls.length}…`, false);
+      try {
+        await openQueueUrl(queueState.urls[queueState.index]);
+        // The form fills in a moment after the page loads: retry Get Data until the Summary is there.
+        for (let i = 0; i < 8; i++) {
+          await sleep(1500);
+          originalSummary = null;
+          await doGetData();
+          if (lastExtracted && lastExtracted.summary && lastExtracted.details) break;
+        }
+        setStatus(queueStatus, `Issue ${queueState.index + 1} of ${queueState.urls.length} loaded. Update it (or Get Data + Update); the queue moves on when Sanity is clean.`, false);
+      } catch (err) {
+        queueState.active = false;
+        setStatus(queueStatus, "Queue stopped: " + err.message, true);
+      }
+    }
+    queueStart.addEventListener("click", () => {
+      const urls = queueInput.value.split(/\s+/).map((u) => u.trim()).filter((u) => /^https?:\/\//i.test(u));
+      storageSet("issueQueueText", { text: queueInput.value });
+      if (!urls.length) { setStatus(queueStatus, "Paste at least one URL starting with http.", true); return; }
+      queueState.urls = urls;
+      queueState.index = -1;
+      queueState.active = true;
+      clearAllForSummaryUpdate();
+      advanceQueue();
+    });
+    queueNext.addEventListener("click", () => {
+      if (!queueState.active) { setStatus(queueStatus, "The queue isn't running.", true); return; }
+      clearAllForSummaryUpdate();
+      advanceQueue();
+    });
+    queueStop.addEventListener("click", () => {
+      queueState.active = false;
+      setStatus(queueStatus, "Queue stopped.", false);
+    });
+
+    // ---- Standard wording from Manual Results for the checkpoint on the page ----
+    const manualMatchSection = document.createElement("details");
+    manualMatchSection.className = "grammar-words";
+    manualMatchSection.style.display = "none";
+    const manualMatchSum = document.createElement("summary");
+    manualMatchSum.textContent = "Standard wording (Manual Results)";
+    const manualMatchBody = document.createElement("div");
+    manualMatchSection.appendChild(manualMatchSum);
+    manualMatchSection.appendChild(manualMatchBody);
+    els.content.appendChild(manualMatchSection);
+
+    function sectionTextFromDetails(details, sectionName) {
+      return GrammarCheck.extractDetailLines(details).filter((l) => l.section === sectionName).map((l) => l.original).join(" ");
+    }
+    function showManualMatch() {
+      if (!lastExtracted) { manualMatchSection.style.display = "none"; return; }
+      const ranked = rankManualMatches(lastExtracted.checkpoint, currentTitleText || lastExtracted.summary, APP_DATA.DATA);
+      manualMatchBody.innerHTML = "";
+      if (!ranked.length) { manualMatchSection.style.display = "none"; return; }
+      manualMatchSection.style.display = "";
+      const pick = document.createElement("select");
+      pick.className = "inline-select";
+      pick.setAttribute("aria-label", "Matching Manual Results entry");
+      ranked.forEach((r, i) => {
+        const o = document.createElement("option");
+        o.value = String(r.row.id);
+        o.textContent = (i === 0 ? "Best match: " : "") + r.row.checkpoint;
+        pick.appendChild(o);
+      });
+      const fields = document.createElement("div");
+      const draw = () => {
+        const row = APP_DATA.DATA.find((r) => String(r.id) === pick.value);
+        fields.innerHTML = "";
+        if (!row) return;
+        const note = document.createElement("div");
+        note.className = "count-badge";
+        const exPct = wordMatchPercent(sectionTextFromDetails(lastExtracted.details, "expected results"), row.expected_results);
+        const acPct = wordMatchPercent(sectionTextFromDetails(lastExtracted.details, "actual results"), row.actual_results);
+        note.textContent = `This issue vs standard wording — Expected: ${exPct}% match, Actual: ${acPct}% match. (Copy from below if wording needs aligning.)`;
+        fields.appendChild(note);
+        fields.appendChild(buildFieldBlock("Expected Results (standard)", row.expected_results || ""));
+        fields.appendChild(buildFieldBlock("Actual Results (standard)", row.actual_results || ""));
+      };
+      pick.addEventListener("change", draw);
+      manualMatchBody.appendChild(pick);
+      manualMatchBody.appendChild(fields);
+      draw();
+    }
 
     function regenerate() {
       if (!lastExtracted) return;
@@ -3803,11 +4726,13 @@
     // Yahoo, unlike the Context/Platform stuff above which is Yahoo-only.
     function refreshUniversalChecks() {
       if (!lastExtracted) {
+        setStatus(toolLineCheckMsg, "", false);
         setStatus(stepOneUrlCheckMsg, "", false);
         setStatus(stepsCheckMsg, "", false);
         setStatus(remediationCheckMsg, "", false);
         return;
       }
+      checkToolLineLive(lastExtracted.details, lastExtracted.checkpoint);
       checkStepOneUrlLive(lastExtracted.details, lastExtracted.checkpoint);
       checkStepsNumbering(lastExtracted.details);
       checkRemediationColon(lastExtracted.details);
@@ -3826,6 +4751,7 @@
       renumberStatusChecks([
         summaryDataCheckMsg,
         platformCheckMsg,
+        toolLineCheckMsg,
         stepOneUrlCheckMsg,
         stepsCheckMsg,
         remediationCheckMsg,
@@ -3844,13 +4770,42 @@
       }
       const check = checkStepOneOpensUrl(detailsText, checkpointText);
       if (check.ok) {
-        setStatusOk(stepOneUrlCheckMsg, "Steps to reproduce \u2014 Step 1: OK.");
+        setStatusOk(stepOneUrlCheckMsg, `Steps to reproduce \u2014 Step 1: OK ("${check.requirement.expectedText}").`);
       } else {
+        const found = scopeToStepsSection(detailsText)
+          .split("\n")
+          .map((l) => l.trim())
+          .filter((l) => /^[a-zA-Z0-9]*\s*\./.test(l))[0];
+        const foundText = found ? found.replace(/^[a-zA-Z0-9]*\s*\.\s*/, "").trim() : "";
         setStatusFailureFix(
           stepOneUrlCheckMsg,
           "Steps to reproduce \u2014 Step 1",
-          `wrong wording (${check.detail})`,
-          "Correct wording will be inserted when you click Update."
+          `expected "${check.requirement.expectedText}" but found "${foundText || "(empty)"}"`,
+          "Step 1 will be replaced with the expected wording when you click Update."
+        );
+      }
+    }
+
+    // Desktop Web (Adobe) + Reflow / Resize Text / Text Spacing: the last line
+    // of Context must be "Chrome on Windows".
+    function checkToolLineLive(detailsText, checkpointText) {
+      if (!usesBrowserOnlyToolLine(currentDeviceType, summaryProject, checkpointText)) {
+        setStatusEmpty(toolLineCheckMsg);
+        return;
+      }
+      if (!parseContextFromDetails(detailsText)) {
+        setStatusFailureFix(toolLineCheckMsg, "Context \u2014 tool line", 'no "Context:" section found in Details', "Add a Context section, then re-run Get Data.");
+        return;
+      }
+      const current = readContextToolLine(detailsText);
+      if (current === BROWSER_ONLY_TOOL_LINE) {
+        setStatusOk(toolLineCheckMsg, `Context \u2014 tool line: OK ("${BROWSER_ONLY_TOOL_LINE}").`);
+      } else {
+        setStatusFailureFix(
+          toolLineCheckMsg,
+          "Context \u2014 tool line",
+          current ? `"${current}" \u2014 this checkpoint is tested without assistive technology` : "last line of Context is empty",
+          `Will be set to "${BROWSER_ONLY_TOOL_LINE}" when you click Update.`
         );
       }
     }
@@ -3988,10 +4943,10 @@
       }
     }
 
-    getDataBtn.addEventListener("click", async () => {
+    async function doGetData() {
       if (!isExtension) {
         setStatus(statusMsg, "Get Data reads the active browser tab, which only the extension version can do.", true);
-        return;
+        return false;
       }
       setStatus(statusMsg, "Reading page\u2026", false);
       try {
@@ -4020,10 +4975,21 @@
           "Loaded Summary and Details. (Clear re-captures the Summary.)",
           false
         );
+        // Earlier grammar fixes to Steps/Results stay applied across a repeat Get Data.
+        grammarAppliedFixes.forEach((fix) => {
+          const next = GrammarCheck.applyDetailCorrection(lastExtracted.details, fix.line, fix.corrected);
+          if (next !== null) lastExtracted.details = next;
+        });
+        if (grammarAppliedFixes.length) refreshAllStatusChecks();
+        showManualMatch();
+        runGrammarCheck(false); // not awaited: never holds up Get Data
+        return true;
       } catch (err) {
         setStatus(statusMsg, "Error reading page: " + err.message, true);
+        return false;
       }
-    });
+    }
+    getDataBtn.addEventListener("click", () => { doGetData(); });
 
     function clearAllForSummaryUpdate() {
       lastExtracted = null;
@@ -4034,12 +5000,23 @@
       sanityOutput.innerHTML = "";
       currentTitleText = "";
       resetDescriptionPanel();
+      grammarRun++;
+      grammarItems = [];
+      grammarAppliedFixes = [];
+      grammarAllBtn.style.display = "none";
+      grammarList.innerHTML = "";
+      setStatus(grammarStatus, "", false);
+      grammarWhy.style.display = "none";
+      manualMatchSection.style.display = "none";
+      manualMatchBody.innerHTML = "";
+      setStatus(gateBanner, "", false);
       nativeToolSelect.value = "auto";
       refreshNativeContextPreview();
       setStatus(statusMsg, "Cleared. Next Get Data will re-capture the Summary from the page.", false);
       setStatus(pageCheckMsg, "", false);
       setStatus(contextStatusMsg, "", false);
       setStatus(platformCheckMsg, "", false);
+      setStatus(toolLineCheckMsg, "", false);
       setStatus(stepOneUrlCheckMsg, "", false);
       setStatus(stepsCheckMsg, "", false);
       setStatus(remediationCheckMsg, "", false);
@@ -4048,27 +5025,27 @@
 
     clearBtn.addEventListener("click", clearAllForSummaryUpdate);
 
-    applyBtn.addEventListener("click", async () => {
+    async function doUpdate() {
       if (!isExtension) {
         setStatus(statusMsg, "Update writes into the active browser tab, which only the extension version can do.", true);
-        return;
+        return false;
       }
       if (!resultTextarea.value.trim()) {
         setStatus(statusMsg, "Nothing to apply \u2014 click Get Data first.", true);
-        return;
+        return false;
       }
       const isNativeUpdate = isNativeDeviceType(currentDeviceType);
       if (isNativeUpdate && !currentNativeBlock()) {
         const m = "Can't update: the Native App Context box is empty. Paste the Environment & Context block into it and click Lock.";
         setStatus(statusMsg, m, true);
         setStatus(applyMsg, m, true);
-        return;
+        return false;
       }
       if (descPanel.isEnabled() && !descPanel.getText()) {
         const m = "Can't update: Add a Description is ticked but the Description is empty. Use Suggest rewrite, type it, or untick the box.";
         setStatus(statusMsg, m, true);
         setStatus(applyMsg, m, true);
-        return;
+        return false;
       }
       setStatus(applyMsg, "", false);
       setStatus(statusMsg, "Updating\u2026", false);
@@ -4089,6 +5066,13 @@
         } else {
           detailsToWrite = lastExtracted ? lastExtracted.details : "";
           detailsToWrite = stripYahooContextArtifactsForAdobe(detailsToWrite);
+        }
+
+        // Desktop Web + Reflow / Resize Text / Text Spacing: last Context line = "Chrome on Windows".
+        let toolLineFix = { changed: false };
+        if (usesBrowserOnlyToolLine(currentDeviceType, summaryProject, lastExtracted ? lastExtracted.checkpoint : "")) {
+          toolLineFix = setBrowserOnlyToolLine(detailsToWrite);
+          detailsToWrite = toolLineFix.text;
         }
 
         // Native already has the Description assembled in; Web gets it prepended here.
@@ -4119,6 +5103,15 @@
         }
 
         const backupInfo = await backupBeforeWrite(tab.id); // save what's on the page now (for Restore previous)
+        // Web: same heading spacing as Native (one blank line before each
+        // heading, none right after). Native already got this when assembled.
+        let spacingFixed = false;
+        if (!isNativeUpdate) {
+          const spaced = normalizeNativeSectionSpacing(detailsToWrite);
+          spacingFixed = spaced !== detailsToWrite;
+          detailsToWrite = spaced;
+        }
+
         const results = await injectInPage(tab.id, pageWriter, [resultTextarea.value, detailsToWrite]);
         const result = results && results[0] ? results[0].result : null;
         const summaryOk = !!(result && result.summaryOk);
@@ -4136,6 +5129,8 @@
           );
         }
         if (remediationWasFixed) extras.push('Remediation Recommendation ":" corrected to ":-".');
+        if (toolLineFix.changed) extras.push(`Context tool line set to "${BROWSER_ONLY_TOOL_LINE}".`);
+        if (spacingFixed) extras.push("Heading spacing tidied.");
         if (descPanel.isEnabled()) extras.push("Description added above Environment.");
         if (isNativeUpdate && lastExtracted && hasCodeSnippetSection(lastExtracted.details)) {
           extras.push('"Code Snippet:" section removed.');
@@ -4158,20 +5153,175 @@
             outputEl: sanityOutput,
             customPrefix: summaryCustomPrefixManager ? summaryCustomPrefixManager.getActivePrefix() : null,
             native: isNativeUpdate,
+            onResult: reportSanityGate,
             onClean: () => {
-              if (!addAnotherCheckbox.checked) return;
-              setStatus(statusMsg, "No sanity errors identified. Clearing for the next issue in 2 seconds\u2026", false);
+              const queueOn = queueState.active;
+              if (!addAnotherCheckbox.checked && !queueOn) return;
+              setStatus(statusMsg, queueOn ? "No sanity errors. Moving to the next issue in 2 seconds\u2026" : "No sanity errors identified. Clearing for the next issue in 2 seconds\u2026 (turn this off with \u201cClear for next issue\u201d)", false);
               setTimeout(() => {
                 clearAllForSummaryUpdate();
+                if (queueOn) advanceQueue();
               }, 2000);
             },
           });
         }
+        return summaryOk && detailsOk;
       } catch (err) {
         setStatus(statusMsg, "Error updating: " + err.message, true);
         setStatus(applyMsg, "Error updating: " + err.message, true);
+        return false;
+      }
+    }
+    applyBtn.addEventListener("click", () => { doUpdate(); });
+
+    // One click: Get Data, then Update (Sanity runs after Update as always).
+    fixBtn.addEventListener("click", async () => {
+      fixBtn.disabled = true;
+      try {
+        if (await doGetData()) await doUpdate();
+      } finally {
+        fixBtn.disabled = false;
       }
     });
+  }
+
+  // ---------- Settings: everything you set once ----------
+  function renderSettingsMode() {
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "copy-btn";
+    back.textContent = "← Back";
+    back.addEventListener("click", () => els.leaveSettings());
+    const top = document.createElement("div");
+    top.className = "controls-row";
+    top.appendChild(back);
+    els.content.appendChild(top);
+
+    const section = (title) => {
+      const sec = document.createElement("section");
+      sec.className = "errors-section settings-section";
+      sec.setAttribute("aria-label", title);
+      const h = document.createElement("div");
+      h.className = "errors-heading";
+      h.textContent = title;
+      sec.appendChild(h);
+      els.content.appendChild(sec);
+      return sec;
+    };
+    const note = (parent, text) => {
+      const n = document.createElement("div");
+      n.className = "count-badge";
+      n.textContent = text;
+      parent.appendChild(n);
+      return n;
+    };
+
+    // ---- Grammar ----
+    const g = section("Grammar");
+    const gLabel = document.createElement("label");
+    gLabel.className = "aligned-label-col grammar-toggle";
+    const gBox = document.createElement("input");
+    gBox.type = "checkbox";
+    gBox.checked = true;
+    gLabel.appendChild(gBox);
+    gLabel.appendChild(document.createTextNode(" Check grammar on Get Data"));
+    g.appendChild(gLabel);
+    storageGet("grammarCheckEnabled").then((v) => { gBox.checked = v && typeof v.enabled === "boolean" ? v.enabled : true; });
+    gBox.addEventListener("change", () => storageSet("grammarCheckEnabled", { enabled: gBox.checked }));
+    const wordsLabel = document.createElement("label");
+    wordsLabel.className = "manual-field";
+    const wordsSpan = document.createElement("span");
+    wordsSpan.textContent = "Words to never flag (comma-separated)";
+    const words = document.createElement("textarea");
+    words.rows = 2;
+    words.spellcheck = false;
+    words.placeholder = "e.g. TalkBack, Frame.io, Photoshop";
+    wordsLabel.appendChild(wordsSpan);
+    wordsLabel.appendChild(words);
+    g.appendChild(wordsLabel);
+    storageGet("grammarGlossary").then((v) => { if (v && typeof v.text === "string") words.value = v.text; });
+    words.addEventListener("change", () => storageSet("grammarGlossary", { text: words.value }));
+
+    // ---- Default setup ----
+    const d = section("Default setup");
+    note(d, "Used each time the tool opens. Choose “Last used” to keep whatever you picked last.");
+    const row = document.createElement("div");
+    row.className = "inline-row";
+    const mkSel = (id, labelText, options) => {
+      const l = document.createElement("label");
+      l.className = "aligned-label-col";
+      l.textContent = labelText;
+      l.setAttribute("for", id);
+      const sel = document.createElement("select");
+      sel.id = id;
+      sel.className = "inline-select";
+      options.forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.appendChild(o); });
+      row.appendChild(l);
+      row.appendChild(sel);
+      return sel;
+    };
+    const projSel = mkSel("default-project", "Project:", [["", "Last used"], ["adobe", "Adobe"], ["yahoo", "Yahoo"]]);
+    const devSel = mkSel("default-device", "Device Type:", [["", "Last used"]].concat(DEVICE_TYPES.map((x) => [x, x])));
+    d.appendChild(row);
+    storageGet("defaultSetup").then((v) => { if (v) { projSel.value = v.project || ""; devSel.value = v.device || ""; } });
+    const saveDefault = () => {
+      if (projSel.value && devSel.value) storageSet("defaultSetup", { project: projSel.value, device: devSel.value });
+      else storageRemove("defaultSetup");
+    };
+    projSel.addEventListener("change", saveDefault);
+    devSel.addEventListener("change", saveDefault);
+    note(d, "Pick both a Project and a Device Type to set a default.");
+
+    // ---- After each issue ----
+    const af = section("After each issue");
+    const acLabel = document.createElement("label");
+    acLabel.className = "aligned-label-col";
+    const acBox = document.createElement("input");
+    acBox.type = "checkbox";
+    acBox.checked = true;
+    acLabel.appendChild(acBox);
+    acLabel.appendChild(document.createTextNode(" Clear everything for the next issue after a clean Update"));
+    af.appendChild(acLabel);
+    note(af, "Happens 2 seconds after Update when every Sanity check passes. If a check fails, nothing is cleared so you can fix it.");
+    storageGet("autoClearAfterIssue").then((v) => { acBox.checked = v && typeof v.enabled === "boolean" ? v.enabled : true; });
+    acBox.addEventListener("change", () => storageSet("autoClearAfterIssue", { enabled: acBox.checked }));
+
+    // ---- Where the tool opens ----
+    const om = section("Where the tool opens");
+    const modeRow = document.createElement("div");
+    modeRow.setAttribute("role", "radiogroup");
+    modeRow.setAttribute("aria-label", "Where the tool opens");
+    const modeNote = note(om, "");
+    [["panel", "Side panel (stays beside the page, never goes behind it)"], ["window", "Floating window"]].forEach(([val, text]) => {
+      const l = document.createElement("label");
+      l.className = "aligned-label-col";
+      l.style.display = "block";
+      const r = document.createElement("input");
+      r.type = "radio";
+      r.name = "open-mode";
+      r.value = val;
+      r.checked = val === "panel";
+      l.appendChild(r);
+      l.appendChild(document.createTextNode(" " + text));
+      modeRow.appendChild(l);
+      r.addEventListener("change", () => {
+        if (!r.checked) return;
+        storageSet("openMode", val);
+        modeNote.textContent = "Saved. It applies the next time you click the extension icon.";
+      });
+    });
+    om.insertBefore(modeRow, modeNote);
+    storageGet("openMode").then((v) => {
+      const val = v === "window" ? "window" : "panel";
+      const r = modeRow.querySelector(`input[value="${val}"]`);
+      if (r) r.checked = true;
+    });
+
+    // ---- Data ----
+    const data = section("Data");
+    note(data, "Correct existing entries or add new ones. Your changes stay on this computer and are kept when the tool is updated.");
+    data.appendChild(buildDataEditor("DATA", () => render()));
+    data.appendChild(buildDataEditor("AUTOMATION", () => render()));
   }
 
   function renderTemplateMode() {

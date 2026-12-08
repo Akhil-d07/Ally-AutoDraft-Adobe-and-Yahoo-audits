@@ -69,6 +69,7 @@ html, body {
   border-bottom: 1px solid var(--border);
   padding: 6px 10px 0;
   flex-shrink: 0;
+  flex-wrap: wrap; /* narrow side panel: tabs wrap instead of overflowing */
 }
 
 .tab-btn {
@@ -702,3 +703,46 @@ input[type="radio"]:focus-visible {
   font-family: inherit;
   font-size: 11.5px;
 }
+
+/* ---- Summary Update: compact Setup card ---- */
+.setup-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px 2px;
+  margin-bottom: 8px;
+}
+.setup-card .inline-row { margin-bottom: 6px; }
+.setup-card .aligned-label-col { flex-basis: 96px; }
+.setup-card .upload-btn { padding: 3px 10px; font-size: 12px; }
+.setup-card .errors-section { border: 0; background: none; padding: 0; margin: 0 0 6px; box-shadow: none; }
+
+/* ---- Grammar suggestions ---- */
+.grammar-section .grammar-controls { margin-bottom: 4px; }
+.grammar-section .grammar-toggle { flex: 1 1 auto; }
+.grammar-item { border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; margin-top: 6px; background: var(--bg); }
+.grammar-item-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim); }
+.grammar-diff { font-size: 12.5px; line-height: 1.5; margin: 3px 0 5px; word-break: break-word; }
+.grammar-diff del { color: #8a1c14; background: #fde8e6; text-decoration: line-through; padding: 0 2px; border-radius: 2px; }
+.grammar-diff ins { color: #17713c; background: #e3f4ea; text-decoration: underline; padding: 0 2px; border-radius: 2px; }
+.grammar-list { max-height: 340px; overflow-y: auto; }
+
+/* Grammar: glossary + optional AI help */
+.grammar-words { margin-top: 6px; font-size: 12px; }
+.grammar-words summary { cursor: pointer; font-weight: 600; color: var(--text-dim); }
+.grammar-words textarea { width: 100%; margin-top: 4px; box-sizing: border-box; }
+
+/* Manual Results editor */
+.manual-tools { margin: 6px 0 10px; }
+.manual-form { border: 1px solid var(--border, #ccc); border-radius: 8px; padding: 8px; margin-top: 6px; display: grid; gap: 6px; }
+.manual-field { display: grid; gap: 2px; font-size: 12px; font-weight: 600; }
+.manual-field input, .manual-field textarea { width: 100%; box-sizing: border-box; font: inherit; font-weight: 400; }
+.manual-field textarea { min-height: 90px; }
+
+/* Settings button + page */
+.header-inner { position: relative; }
+.settings-btn { position: absolute; top: 0; right: 0; background: transparent; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); padding: 4px 6px; cursor: pointer; line-height: 0; }
+.settings-btn:hover, .settings-btn[aria-current="page"] { background: var(--accent-dim); }
+.settings-section { margin-bottom: 10px; }
+.data-editor { margin: 6px 0; }
+.data-editor > summary { cursor: pointer; font-weight: 600; }
