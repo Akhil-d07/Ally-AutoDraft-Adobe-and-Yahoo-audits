@@ -19,6 +19,21 @@
 **A11y Auto Drafter** — created by **Akhil**
 GitHub: https://github.com/Akhil-d07/Ally-AutoDraft-Adobe-and-Yahoo-audits
 
+## What's new in 2.8.3
+
+- **Sheet kept in the extension folder.** Put `a11y-drafter-sheet.xlsx` (tabs *Manual Results*, *Automation*, *Descriptions*) next to `manifest.json`. The tool reads it every time it opens and uses it as its data. Nothing to upload.
+- **Saves go straight into that file, no file dialog.** Settings -> Data -> Shared sheet -> **Link sheet file**: pick `a11y-drafter-sheet.xlsx` once. After that, *Save to description sheet* and every Settings edit write into the file silently. (Chrome may show a small "allow editing" prompt once per browser session; a web page or extension cannot write to a file without that one-time link.) If the file is not linked, saves are kept inside the tool as before.
+- When the file in the folder changes, per-row corrections made in the tool are replaced by the file's content (the file is the master); entries you added that are not in the file yet are kept.
+
+## What's new in 2.8.2
+
+- **Screenshots fixed.** They now attach the same way the validation tool does it: the image is pasted onto the auditor's screenshot area (`#screenshotUpload-1`), the new thumbnail is waited for, and its Name field (the highest `ws-assure-generated-N`) is set to the initial summary. The older routes (file input, Upload button, drop) remain as fallbacks.
+- **One shared sheet.** Settings -> Data -> *Shared sheet*: **Upload sheet** reads one Excel file with the tabs *Manual Results*, *Automation* and *Descriptions* (any other tab is skipped) and **Download current sheet** writes the same layout. By default the tool is made to match the file exactly (rows not in it are removed); untick the box to merge instead. `a11y-drafter-sheet.xlsx` is the current data in this layout.
+
+## What's new in 2.8.1
+
+- **Manual Results rewritten from real audits.** Built from 14 axe Auditor exports (891 issues). The most repeated Expected/Actual wording per issue type is now the main entry, and other repeated scenarios are added as *Option 2, 3...* entries (with Web / Native and how often each was seen) so they can be picked from the list. 118 rows became 215. Rows that were only seen once, or whose wording was specific to one page, were left as they were. The Automation sheet was not changed. Your own edits in Settings still apply on top.
+
 ## What's new in 2.8.0
 
 - **Screen Name auto-correct (all types).** On the Summary Update tab, *Fix the Screen Name from the Page field* is ticked by default. On Update, the Screen Name in the Summary **and** the "Screen Name:" line in Details are replaced with the Page name read from the auditor. A small in-tool popup warns you (OK / Keep original, or Turn off when you tick the box). Untick it and a mismatch is only reported.

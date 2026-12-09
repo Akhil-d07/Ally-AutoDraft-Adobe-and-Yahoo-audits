@@ -76,7 +76,11 @@
     refreshCounter();
 
     render();
-    Promise.all([loadTableEdits("DATA"), loadTableEdits("AUTOMATION"), loadTableEdits("DESCRIPTIONS")]).then(() => { if (state.mode === "DATA") render(); }).catch(() => {});
+    loadFolderSheet()
+      .catch(() => {})
+      .then(() => Promise.all([loadTableEdits("DATA"), loadTableEdits("AUTOMATION"), loadTableEdits("DESCRIPTIONS")]))
+      .then(() => { if (state.mode === "DATA") render(); })
+      .catch(() => {});
     storageGet("defaultSetup").then(async (d) => {
       if (d && d.device && d.project) {
         await storageSet("deviceTypeSelection", d.device);
@@ -226,6 +230,7 @@
     ],
     aliases: { initialsummary: "summary", title: "summary" },
   };
+  let universalFlash = "";
   const tableState = {};
   function tstate(name) {
     if (!tableState[name]) {
@@ -241,13 +246,117 @@
     const rows = st.bundled.filter((r) => !gone.has(String(r.id))).map((r) => (st.edits.edited[r.id] ? { ...r, ...st.edits.edited[r.id], id: r.id } : r));
     APP_DATA[name] = rows.concat(st.edits.added);
   }
+  // ---- The sheet file kept in the extension folder -------------------------------------------
+  // Put "a11y-drafter-sheet.xlsx" (tabs: Manual Results, Automation, Descriptions) next to
+  // manifest.json. It is read every time the tool opens and becomes the base data. When the file
+  // has changed since last time, the old per-row edits are dropped (the file is the master) and
+  // only descriptions/entries you added that are not in the file yet are kept.
+  const FOLDER_SHEET = "a11y-drafter-sheet.xlsx";
+  const fnv = (u8) => { let h = 2166136261; for (let i = 0; i < u8.length; i++) { h ^= u8[i]; h = Math.imul(h, 16777619); } return (h >>> 0).toString(16) + ":" + u8.length; };
+  async function loadFolderSheet() {
+    if (typeof XLSX === "undefined" || typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.getURL) return;
+    let buf;
+    try {
+      const res = await fetch(chrome.runtime.getURL(FOLDER_SHEET), { cache: "no-store" });
+      if (!res.ok) return;
+      buf = await res.arrayBuffer();
+    } catch (e) { return; }
+    let wb;
+    try { wb = XLSX.read(buf, { type: "array" }); } catch (e) { return; }
+    const hash = fnv(new Uint8Array(buf));
+    const prev = await storageGet("folderSheetHash");
+    const changed = !prev || prev.hash !== hash;
+    for (const sheetName of wb.SheetNames) {
+      const name = tableForSheetName(sheetName);
+      if (!name) continue;
+      const cfg = DATA_TABLES[name];
+      const seen = new Set();
+      const rows = [];
+      tableRowsFromSheet(name, XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: "" })).forEach((r) => {
+        const k = normCheckpoint(r[cfg.key]);
+        if (!k || seen.has(k)) return;
+        seen.add(k);
+        const o = { id: rows.length + 1 };
+        cfg.fields.forEach((f) => { o[f.key] = r[f.key] != null ? String(r[f.key]) : ""; });
+        rows.push(o);
+      });
+      if (!rows.length) continue;
+      APP_DATA[name] = rows;
+      delete tableState[name]; // tstate() re-copies the new base
+      if (changed) {
+        const e = (await storageGet(cfg.storageKey)) || {};
+        const keep = (e.added || []).filter((r) => !seen.has(normCheckpoint(r[cfg.key])));
+        const base = rows.length;
+        await storageSet(cfg.storageKey, { added: keep.map((r, i) => ({ ...r, id: base + 1 + i })), edited: {}, deleted: [] });
+      }
+    }
+    if (changed) await storageSet("folderSheetHash", { hash, when: new Date().toLocaleString() });
+  }
+
+  // ---- Linking the sheet file so that saves go straight into it ------------------------------
+  // Chrome lets you pick a file once; the tool remembers it and writes to it afterwards without
+  // asking again (Chrome may ask to "allow editing" once per browser session).
+  const HANDLE_DB = "a11yDrafterHandles";
+  function handleDb() {
+    return new Promise((resolve, reject) => {
+      const rq = indexedDB.open(HANDLE_DB, 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore("h");
+      rq.onsuccess = () => resolve(rq.result);
+      rq.onerror = () => reject(rq.error);
+    });
+  }
+  async function getLinkedHandle() {
+    if (window.__a11yHandleStore) return window.__a11yHandleStore.get(); // test seam
+    try {
+      const db = await handleDb();
+      return await new Promise((resolve) => { const r = db.transaction("h").objectStore("h").get("sheet"); r.onsuccess = () => resolve(r.result || null); r.onerror = () => resolve(null); });
+    } catch (e) { return null; }
+  }
+  async function setLinkedHandle(handle) {
+    if (window.__a11yHandleStore) return window.__a11yHandleStore.set(handle); // test seam
+    const db = await handleDb();
+    await new Promise((resolve, reject) => { const tx = db.transaction("h", "readwrite"); if (handle) tx.objectStore("h").put(handle, "sheet"); else tx.objectStore("h").delete("sheet"); tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+  }
+  async function linkSheetFile() {
+    if (typeof window.showOpenFilePicker !== "function") throw new Error("This browser cannot link a file.");
+    const [handle] = await window.showOpenFilePicker({ multiple: false, types: [{ description: "Excel sheet", accept: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"] } }] });
+    if ((await handle.requestPermission({ mode: "readwrite" })) !== "granted") throw new Error("Editing was not allowed.");
+    await setLinkedHandle(handle);
+    return handle;
+  }
+  // Writes the current sheets into the linked file. Returns { ok, message }.
+  async function writeLinkedSheet() {
+    const handle = await getLinkedHandle();
+    if (!handle) return { ok: false, linked: false };
+    try {
+      if ((await handle.queryPermission({ mode: "readwrite" })) !== "granted" && (await handle.requestPermission({ mode: "readwrite" })) !== "granted") {
+        return { ok: false, linked: true, message: "Chrome did not allow editing the sheet file." };
+      }
+      const w = await handle.createWritable();
+      await w.write(new Blob([exportUniversalWorkbook()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      await w.close();
+      return { ok: true, linked: true, name: handle.name };
+    } catch (e) {
+      return { ok: false, linked: true, message: e.message };
+    }
+  }
+
   async function loadTableEdits(name) {
     tstate(name);
     applyTableEdits(name, await storageGet(DATA_TABLES[name].storageKey));
   }
+  let lastWriteResult = { ok: false, linked: false };
   async function saveTableEdits(name, edits) {
     await storageSet(DATA_TABLES[name].storageKey, edits);
     applyTableEdits(name, edits);
+    // If a sheet file is linked, the change goes straight into it (no dialog).
+    lastWriteResult = await writeLinkedSheet();
+  }
+  function writeNote() {
+    const w = lastWriteResult;
+    if (w.ok) return ` Saved into ${w.name}.`;
+    if (!w.linked) return " Saved in the tool. Link your sheet file in Settings \u2192 Data \u2192 Shared sheet to save into it as well.";
+    return ` Saved in the tool, but the sheet file was not updated: ${w.message || "unknown error"}.`;
   }
   const normCheckpoint = (t) => String(t || "").replace(/\s+/g, " ").trim().toLowerCase();
   const nextTableId = (name, extraAdded) => {
@@ -298,6 +407,71 @@
       }
     });
     return { edits, added, updated, unchanged };
+  }
+
+  // Replace mode: the table becomes exactly the imported rows (rows missing from the file are
+  // removed). Stored as edits on top of the bundled rows, same as everything else.
+  function replaceTableRows(name, importedRows) {
+    const cfg = DATA_TABLES[name];
+    const st = tstate(name);
+    const edits = { added: [], edited: {}, deleted: [] };
+    const seen = new Set();
+    const used = new Set();
+    let added = 0, updated = 0, unchanged = 0;
+    importedRows.forEach((row) => {
+      const k = normCheckpoint(row[cfg.key]);
+      if (!k || seen.has(k)) return; // later duplicates of the same title are ignored
+      seen.add(k);
+      const hit = st.bundled.find((r) => !used.has(String(r.id)) && normCheckpoint(r[cfg.key]) === k);
+      const next = {};
+      cfg.fields.forEach((f) => { next[f.key] = row[f.key] != null ? String(row[f.key]) : ""; });
+      next[cfg.key] = next[cfg.key].trim();
+      if (hit) {
+        used.add(String(hit.id));
+        if (cfg.fields.every((f) => (hit[f.key] || "") === next[f.key])) unchanged++;
+        else { edits.edited[hit.id] = next; updated++; }
+      } else {
+        edits.added.push({ id: nextTableId(name, edits.added), ...next });
+        added++;
+      }
+    });
+    st.bundled.forEach((r) => { if (!used.has(String(r.id))) edits.deleted.push(r.id); });
+    return { edits, added, updated, unchanged, removed: edits.deleted.length };
+  }
+
+  // One workbook, three tabs. A tab is recognised by its name: "Manual Results", "Automation",
+  // "Descriptions" (case and spaces don't matter; "Manual", "Automation issues", ... also work).
+  const UNIVERSAL_TABS = { DATA: "Manual Results", AUTOMATION: "Automation", DESCRIPTIONS: "Descriptions" };
+  function tableForSheetName(sheetName) {
+    const t = String(sheetName || "").toLowerCase().replace(/[^a-z]/g, "");
+    if (t.indexOf("manual") !== -1) return "DATA";
+    if (t.indexOf("automation") !== -1 || t.indexOf("automated") !== -1) return "AUTOMATION";
+    if (t.indexOf("description") !== -1) return "DESCRIPTIONS";
+    return null;
+  }
+  function exportUniversalWorkbook() {
+    const wb = XLSX.utils.book_new();
+    Object.keys(UNIVERSAL_TABS).forEach((name) => {
+      const cfg = DATA_TABLES[name];
+      const data = APP_DATA[name].map((r) => { const o = {}; cfg.fields.forEach((f) => { o[f.key] = r[f.key] || ""; }); return o; });
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data, { header: cfg.fields.map((f) => f.key) }), UNIVERSAL_TABS[name]);
+    });
+    return XLSX.write(wb, { bookType: "xlsx", type: "array" });
+  }
+  // Reads the workbook and applies every recognised tab. Returns one result line per tab.
+  async function importUniversalWorkbook(buf, replace) {
+    const wb = XLSX.read(buf, { type: "array" });
+    const results = [];
+    for (const sheetName of wb.SheetNames) {
+      const name = tableForSheetName(sheetName);
+      if (!name) { results.push({ sheet: sheetName, skipped: true }); continue; }
+      const imported = tableRowsFromSheet(name, XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: "" }));
+      if (!imported.length) { results.push({ sheet: sheetName, table: name, empty: true }); continue; }
+      const m = replace ? replaceTableRows(name, imported) : mergeTableRows(name, imported);
+      await saveTableEdits(name, m.edits);
+      results.push({ sheet: sheetName, table: name, ...m });
+    }
+    return results;
   }
 
   function downloadBlob(blob, filename) {
@@ -852,23 +1026,52 @@
   // values back in. Must be fully self-contained — no references to outer-scope
   // variables. Uses the native property setter (bypassing React's overridden
   // setter) so frameworks that track input via onChange actually notice the change.
-  // Injected into the auditor page: attaches screenshots one at a time and sets each new
-  // thumbnail's Name field. Self-contained (it runs in the page, not in the popup).
+  // Injected into the auditor page: attaches screenshots one at a time and names each one.
+  // Self-contained (it runs in the page, not in the popup).
   // files: [{ name, type, dataUrl }]; nameValue: exact text for every Name field.
-  // Tries, per file: a file <input> on the page -> clicking the Upload button while capturing the
-  // input the page creates -> a drop on the Attachments area.
+  // Main route (the one proven to work on the auditor): fire a "paste" event carrying the image on
+  // the screenshot drop area (#screenshotUpload-1), wait for the new thumbnail, then rename the
+  // newest one (highest ws-assure-generated-N id). Fallbacks if that area or route is missing:
+  // a file <input>, the Upload button, a drop on the Attachments area.
   async function pageUploader(files, nameValue, S) {
     const H = window.__A11Y_DRAFTER__;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const group = (H && H.attachments && H.attachments(S, false)) || document;
-    const nameInputs = () => Array.prototype.slice.call(document.querySelectorAll("input.filename"));
+    const NAME_SEL = '[id^="ws-assure-generated-"]';
+    const nameEls = () => Array.prototype.slice.call(document.querySelectorAll(NAME_SEL));
+    const newestNameEl = () => {
+      let best = null, hi = -1;
+      nameEls().forEach((el) => {
+        const n = parseInt(el.id.replace("ws-assure-generated-", ""), 10);
+        if (!isNaN(n) && n > hi) { hi = n; best = el; }
+      });
+      return best;
+    };
     const setNative = (el, v) => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
       setter.call(el, v);
       el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
-      el.dispatchEvent(new Event("blur", { bubbles: true }));
     };
+    async function waitCount(n, ms) {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        if (nameEls().length >= n) return true;
+        await sleep(150);
+      }
+      return nameEls().length >= n;
+    }
+    // Drop area: the id the auditor uses first, then the usual containers.
+    async function findDropArea() {
+      const end = Date.now() + 4000;
+      let el = null;
+      while (Date.now() < end) {
+        el = document.querySelector("#screenshotUpload-1") || document.querySelector('[id^="screenshotUpload"]');
+        if (el) return el;
+        await sleep(250);
+      }
+      return group.querySelector(".screenshot-cage") || group.querySelector(".screenshot-container") || null;
+    }
     const give = (input, file) => {
       const dt = new DataTransfer();
       dt.items.add(file);
@@ -876,18 +1079,15 @@
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new Event("change", { bubbles: true }));
     };
-    async function waitCount(n, ms) {
-      const end = Date.now() + ms;
-      while (Date.now() < end) {
-        if (nameInputs().length >= n) return true;
-        await sleep(150);
-      }
-      return nameInputs().length >= n;
+    function viaPaste(area, file) {
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      area.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
+      return true;
     }
     function triggerButton() {
       const ok = (c) => /upload|attach|add|browse/i.test((c.getAttribute("aria-label") || "") + " " + (c.textContent || ""))
         && !/delete|remove/i.test((c.getAttribute("aria-label") || "") + " " + (c.className || ""));
-      // Real buttons/links first; a plain "Attachments" <label> is only a heading.
       const real = Array.prototype.slice.call(group.querySelectorAll("button, [role=button], a")).find(ok);
       if (real) return real;
       return Array.prototype.slice.call(group.querySelectorAll("label[for]")).find(ok) || null;
@@ -912,39 +1112,38 @@
         proto.click = orig;
       }
     }
-    function viaDrop(file) {
-      const target = group.querySelector(".screenshot-cage") || group;
+    function viaDrop(area, file) {
       const dt = new DataTransfer();
       dt.items.add(file);
-      ["dragenter", "dragover", "drop"].forEach((t) => target.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt })));
+      ["dragenter", "dragover", "drop"].forEach((t) => area.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt })));
       return true;
     }
 
-    const before = nameInputs();
+    const area = await findDropArea();
     const methods = [];
-    let sent = 0;
+    let attached = 0, named = 0;
     for (const f of files) {
       const blob = await (await fetch(f.dataUrl)).blob();
       const file = new File([blob], f.name, { type: f.type || blob.type || "image/png" });
-      const target = nameInputs().length + 1;
+      const target = nameEls().length + 1;
       let method = "";
-      const input = group.querySelector('input[type="file"]') || document.querySelector('input[type="file"]');
-      if (input) { give(input, file); method = "file input"; }
-      else if (await viaHook(file)) method = "upload button";
-      else { viaDrop(file); method = "drop"; }
-      const arrived = await waitCount(target, 8000);
-      if (!arrived && method !== "drop") {
-        // The first route didn't produce a thumbnail: try a drop once.
-        viaDrop(file);
-        method += " + drop";
-        await waitCount(target, 5000);
+      if (area) { viaPaste(area, file); method = "paste"; await sleep(600); }
+      let arrived = area ? await waitCount(target, 6000) : false;
+      if (!arrived) {
+        const input = group.querySelector('input[type="file"]') || document.querySelector('input[type="file"]');
+        if (input) { give(input, file); method += (method ? " + " : "") + "file input"; arrived = await waitCount(target, 6000); }
       }
+      if (!arrived && (await viaHook(file))) { method += (method ? " + " : "") + "upload button"; arrived = await waitCount(target, 6000); }
+      if (!arrived && (area || group)) { viaDrop(area || group, file); method += (method ? " + " : "") + "drop"; arrived = await waitCount(target, 5000); }
       methods.push(method);
-      if (nameInputs().length >= target) sent++;
+      if (arrived) {
+        attached++;
+        await sleep(300);
+        const el = newestNameEl();
+        if (el) { setNative(el, nameValue); named++; }
+      }
     }
-    const fresh = nameInputs().filter((el) => before.indexOf(el) === -1);
-    fresh.forEach((el) => setNative(el, nameValue));
-    return { requested: files.length, attached: sent, named: fresh.length, methods };
+    return { requested: files.length, attached, named, methods };
   }
 
   function pageWriter(summaryText, detailsText, S) {
@@ -1717,7 +1916,7 @@
         matchedText = text;
         lastAuto = text;
         refreshSaveBtn();
-        setStatus(status, "Saved to the description sheet — it will be filled in automatically next time.", false);
+        setStatus(status, "Saved to the description sheet \u2014 it will be filled in automatically next time." + writeNote(), !lastWriteResult.ok && lastWriteResult.linked);
       } catch (err) {
         setStatus(status, "Couldn't save: " + err.message, true);
       }
@@ -5008,6 +5207,114 @@
     // ---- Data ----
     const data = section("Data");
     note(data, "Correct existing entries or add new ones. Your changes stay on this computer and are kept when the tool is updated.");
+
+    // One sheet for everything: tabs "Manual Results", "Automation" and "Descriptions" in one Excel file.
+    const uni = document.createElement("div");
+    uni.className = "universal-box";
+    const uniTitle = document.createElement("div");
+    uniTitle.className = "errors-heading";
+    uniTitle.textContent = "Shared sheet (all three tabs in one file)";
+    uni.appendChild(uniTitle);
+    const uniNote = document.createElement("div");
+    uniNote.className = "count-badge";
+    uni.appendChild(uniNote);
+    const uniRow = document.createElement("div");
+    uniRow.className = "controls-row";
+    const uniUpload = document.createElement("label");
+    uniUpload.className = "upload-btn";
+    uniUpload.textContent = "Upload sheet";
+    const uniInput = document.createElement("input");
+    uniInput.type = "file";
+    uniInput.accept = ".xlsx,.xls";
+    uniInput.style.display = "none";
+    uniUpload.appendChild(uniInput);
+    const uniExport = document.createElement("button");
+    uniExport.type = "button";
+    uniExport.className = "copy-btn";
+    uniExport.textContent = "Download current sheet";
+    uniRow.appendChild(uniUpload);
+    uniRow.appendChild(uniExport);
+    uni.appendChild(uniRow);
+    // Link the sheet file once: later saves (new descriptions, edits) go straight into it.
+    const linkNote = document.createElement("div");
+    linkNote.className = "count-badge";
+    uni.appendChild(linkNote);
+    const linkRow = document.createElement("div");
+    linkRow.className = "controls-row";
+    const linkBtn = document.createElement("button");
+    linkBtn.type = "button";
+    linkBtn.className = "copy-btn";
+    linkBtn.textContent = "Link sheet file";
+    const unlinkBtn = document.createElement("button");
+    unlinkBtn.type = "button";
+    unlinkBtn.className = "copy-btn";
+    unlinkBtn.textContent = "Unlink";
+    linkRow.appendChild(linkBtn);
+    linkRow.appendChild(unlinkBtn);
+    uni.appendChild(linkRow);
+    const refreshLink = async () => {
+      const h = await getLinkedHandle();
+      linkNote.textContent = h ? `Linked file: ${h.name}. New descriptions and edits are saved straight into it.` : `Not linked. Link ${FOLDER_SHEET} once and saves go straight into it, with no file dialog afterwards.`;
+      unlinkBtn.style.display = h ? "" : "none";
+      linkBtn.textContent = h ? "Link a different file" : "Link sheet file";
+    };
+    refreshLink();
+    linkBtn.addEventListener("click", async () => {
+      try {
+        const h = await linkSheetFile();
+        const w = await writeLinkedSheet();
+        await refreshLink();
+        setStatus(uniStatus, w.ok ? `Linked ${h.name} and wrote the current sheets into it.` : `Linked ${h.name}, but writing failed: ${w.message || "unknown error"}.`, !w.ok);
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        setStatus(uniStatus, "Could not link the file: " + err.message, true);
+      }
+    });
+    unlinkBtn.addEventListener("click", async () => { await setLinkedHandle(null); await refreshLink(); setStatus(uniStatus, "Unlinked.", false); });
+    const uniReplaceLabel = document.createElement("label");
+    uniReplaceLabel.className = "desc-toggle";
+    const uniReplace = document.createElement("input");
+    uniReplace.type = "checkbox";
+    uniReplace.checked = true;
+    uniReplaceLabel.appendChild(uniReplace);
+    uniReplaceLabel.appendChild(document.createTextNode("Make the tool match the file exactly (rows that are not in the file are removed)"));
+    uni.appendChild(uniReplaceLabel);
+    const uniStatus = document.createElement("div");
+    uniStatus.className = "status";
+    uniStatus.setAttribute("role", "status");
+    uni.appendChild(uniStatus);
+    data.appendChild(uni);
+    if (universalFlash) { setStatus(uniStatus, universalFlash, false); universalFlash = ""; }
+    storageGet("universalSheetInfo").then((v) => {
+      uniNote.textContent = v && v.file ? `In use: ${v.file} (uploaded ${v.when}).` : "Using the sheets that came with the tool. Upload your team\u2019s file to replace them.";
+    });
+    uniExport.addEventListener("click", () => {
+      if (typeof XLSX === "undefined") { setStatus(uniStatus, "Excel library not loaded.", true); return; }
+      downloadBlob(new Blob([exportUniversalWorkbook()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "a11y-drafter-sheet.xlsx");
+      setStatus(uniStatus, "Downloaded. Edit it in Excel and upload it again, or share it with your team.", false);
+    });
+    uniInput.addEventListener("change", async () => {
+      const file = uniInput.files && uniInput.files[0];
+      uniInput.value = "";
+      if (!file) return;
+      try {
+        if (typeof XLSX === "undefined") throw new Error("Excel library not loaded.");
+        const results = await importUniversalWorkbook(await file.arrayBuffer(), uniReplace.checked);
+        const used = results.filter((r) => r.table && !r.empty);
+        if (!used.length) throw new Error('No usable tab found. Name the tabs "Manual Results", "Automation" and "Descriptions" and keep the column headings.');
+        const when = new Date().toLocaleString();
+        await storageSet("universalSheetInfo", { file: file.name, when });
+        const lines = results.map((r) =>
+          r.skipped ? `Tab "${r.sheet}" was skipped (not recognised).`
+          : r.empty ? `Tab "${r.sheet}" has no rows \u2014 left as it was.`
+          : `${UNIVERSAL_TABS[r.table]}: ${r.added} added, ${r.updated} corrected, ${r.unchanged} unchanged` + (r.removed ? `, ${r.removed} removed` : "") + ".");
+        universalFlash = lines.join(" ") + writeNote();
+        render();
+      } catch (err) {
+        setStatus(uniStatus, "Upload failed: " + err.message, true);
+      }
+    });
+
     data.appendChild(buildDataEditor("DATA", () => render()));
     data.appendChild(buildDataEditor("AUTOMATION", () => render()));
     data.appendChild(buildDataEditor("DESCRIPTIONS", () => render()));

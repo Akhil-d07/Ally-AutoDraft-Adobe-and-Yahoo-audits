@@ -1,5 +1,6 @@
 // Auto-generated from Adobe_Descriptions_Copy.xlsx
 // DATA + AUTOMATION rows extracted as-is. TEMPLATE rebuilt as structured fields (see TEMPLATE_FIELDS)
+// DATA (Manual Results) rewritten from 14 axe Auditor exports: the most repeated Expected/Actual wording per issue type, with extra "Option N" rows for other repeated scenarios.
 // DESCRIPTIONS = fixed Description text per initial Summary (edited in Settings -> Data). Blank Description = not filled in yet.
 // so fields can be added/removed and later auto-filled from a data source (TBD by Akhil).
 const APP_DATA = {
@@ -13,8 +14,26 @@ const APP_DATA = {
     {
       "id": 2,
       "checkpoint": "1.1.1.a/1.1.1.b - Text alternative is missing",
-      "expected_results": "The screen reader focus goes to the above mentioned image and the screen reader announces the appropriate text alternative for the image.",
-      "actual_results": "The screen reader focus does not go the above mentioned image."
+      "expected_results": "The screen reader focus moves to the referenced image, and it correctly announces the appropriate text alternative for the image.\n\nExpected screen reader announcement:",
+      "actual_results": "When the screen reader focuses on the referenced image, it announces nothing, as the text alternative for the image is missing."
+    },
+    {
+      "id": 154,
+      "checkpoint": "1.1.1.a/1.1.1.b - Text alternative is missing — Option 2 · Web + Native · seen 5× — The screen reader focus does not go to the referenced image, as the…",
+      "expected_results": "The screen reader focus moves to the referenced image, and it correctly announces the appropriate text alternative for the image.\n\nExpected screen reader announcement:",
+      "actual_results": "The screen reader focus does not go to the referenced image, as the text alternative for the image is missing."
+    },
+    {
+      "id": 155,
+      "checkpoint": "1.1.1.a/1.1.1.b - Text alternative is missing — Option 3 · Web · seen 2× — The screen reader focus does not go the above-mentioned images.",
+      "expected_results": "The screen reader focus moves to the referenced image, and it correctly announces the appropriate text alternative for the image.\n\nExpected screen reader announcement:",
+      "actual_results": "The screen reader focus does not go the above-mentioned images."
+    },
+    {
+      "id": 156,
+      "checkpoint": "1.1.1.a/1.1.1.b - Text alternative is missing — Option 4 · Web · seen 2× — The screen reader does not focus on the referenced image because its…",
+      "expected_results": "The screen reader focus moves to the referenced image, and it correctly announces the appropriate text alternative for the image.\n\nExpected screen reader announcement:",
+      "actual_results": "The screen reader does not focus on the referenced image because its text alternative is missing."
     },
     {
       "id": 3,
@@ -23,10 +42,22 @@ const APP_DATA = {
       "actual_results": "The screen reader focus goes the track details graph the screen reader does not announces anything about the graph."
     },
     {
+      "id": 205,
+      "checkpoint": "1.1.1c - Detailed alternative description is missing — Option 2 · Web · seen 2× — When the screen reader focuses on the referenced image, it announces…",
+      "expected_results": "The screen reader focus moves to the referenced image, and it correctly announces the appropriate detailed text alternatives for the image that is provided through the tooltips.",
+      "actual_results": "When the screen reader focuses on the referenced image, it announces nothing as the text alternative for the image is missing. The additional content that is provided using the tooltip is not being conveyed."
+    },
+    {
       "id": 4,
       "checkpoint": "1.1.1.d - Decorative image",
       "expected_results": "The screen reader must ignore the above-specified images as they are decorative images, the images must have an empty text alternative so that it is hidden from the screen reader.",
       "actual_results": "The screen reader focus goes to the above mentioned images and announces as follows------------, but they do not convey any useful information."
+    },
+    {
+      "id": 167,
+      "checkpoint": "1.1.1.d - Decorative image — Option 2 · Native · seen 2× — The screen reader focus goes to the above-mentioned elements and…",
+      "expected_results": "The screen reader focus does not go to the above-mentioned elements as they are decorative and are hidden for the screen reader users.",
+      "actual_results": "The screen reader focus goes to the above-mentioned elements and announces the name as unlabeled."
     },
     {
       "id": 5,
@@ -65,10 +96,16 @@ const APP_DATA = {
       "actual_results": "The screen reader does not announce proper table header for the above mentioned table."
     },
     {
+      "id": 203,
+      "checkpoint": "1.3.1.b - Data table has missing or incomplete header cell markup — Option 2 · Web · seen 2× — The screen reader does not announce the proper table row header for…",
+      "expected_results": "The screen reader announces the table row header for the above-mentioned controls.",
+      "actual_results": "The screen reader does not announce the proper table row header for the above-mentioned table."
+    },
+    {
       "id": 11,
       "checkpoint": "1.3.1.b - Data cell is marked as a header cell",
       "expected_results": "The 'Select all' checkbox should not be marked as a column header, as it does not function as one.",
-      "actual_results": "While navigating the table using Ctrl + Alt + arrow keys (right/left/up/down), when the screen reader focus moves to each row\u2019s checkbox, the screen reader announces the 'Select all' checkbox as a column header."
+      "actual_results": "While navigating the table using Ctrl + Alt + arrow keys (right/left/up/down), when the screen reader focus moves to each row’s checkbox, the screen reader announces the 'Select all' checkbox as a column header."
     },
     {
       "id": 12,
@@ -85,14 +122,32 @@ const APP_DATA = {
     {
       "id": 14,
       "checkpoint": "1.3.1.d - Group of radio buttons not associated with group label",
-      "expected_results": "When the screen reader focus moves to the radio buttons, it must announce the radio button group. For example, when focus reaches the first radio button, the screen reader should announce: 'Selected Demo Group.",
-      "actual_results": "While tabbing through the above specified section using the Tab key, When the screen reader focus goes the above-mentioned radio buttons, the screen reader announces as following \n- First radio button checked 1 of 2"
+      "expected_results": "When the screen reader focus goes to the above-mentioned controls, the screen reader must announce the group label (Sort by).",
+      "actual_results": "When the screen reader focus goes to the above-mentioned controls, the screen reader does not announce the group label (Sort by)."
+    },
+    {
+      "id": 192,
+      "checkpoint": "1.3.1.d - Group of radio buttons not associated with group label — Option 2 · Web · seen 2× — When the screen reader focus goes to the above-mentioned form…",
+      "expected_results": "When the screen reader focus goes to the above-mentioned form controls, the screen reader must announce the group label.",
+      "actual_results": "When the screen reader focus goes to the above-mentioned form controls screen reader does not announce the group label."
+    },
+    {
+      "id": 193,
+      "checkpoint": "1.3.1.d - Group of radio buttons not associated with group label — Option 3 · Web · seen 2× — When the screen reader focus goes to the above-mentioned form…",
+      "expected_results": "When the screen reader focus goes to the above-mentioned controls, the screen reader must announce the group label (Recent Projects, Test Space).",
+      "actual_results": "When the screen reader focus goes to the above-mentioned form controls, the screen reader does not announce the group label (Recent Projects, Test Space)."
     },
     {
       "id": 15,
       "checkpoint": "1.3.1.e - Visual heading text is not marked as heading",
-      "expected_results": "The screen reader announces the heading level 3 for the above-mentioned elements.",
-      "actual_results": "The screen reader does not announce the heading for the above-mentioned elements."
+      "expected_results": "The screen reader announces the heading for the above-mentioned text.",
+      "actual_results": "The screen reader does not announce the heading for the above-mentioned text."
+    },
+    {
+      "id": 120,
+      "checkpoint": "1.3.1.e - Visual heading text is not marked as heading — Option 2 · Web · seen 2× — The screen reader does not announce the heading for the…",
+      "expected_results": "The screen reader announces the heading for the above-mentioned text.\n\nSuggested heading level:",
+      "actual_results": "The screen reader does not announce the heading for the above-mentioned text, as the screen reader does not move to the above-mentioned text."
     },
     {
       "id": 16,
@@ -101,10 +156,16 @@ const APP_DATA = {
       "actual_results": "The screen reader announces the heading level 2 for the above mentioned elements."
     },
     {
+      "id": 206,
+      "checkpoint": "1.3.1.e - Text should not be marked as a heading — Option 2 · Web · seen 2× — The screen reader announces the heading level 1 for the…",
+      "expected_results": "The screen reader does not announce the heading for the above-mentioned element.",
+      "actual_results": "The screen reader announces the heading level 1 for the above-mentioned elements. Here, the above-mentioned element is included inside a heading markup."
+    },
+    {
       "id": 17,
       "checkpoint": "1.3.1.e - Heading levels out of order",
       "expected_results": "Screen reader announces the headings with appropriate heading levels so that the structure of the content is properly conveyed.\n\nSuggested Heading levels:",
-      "actual_results": "The headings are marked up with incorrect heading levels so the structure of the content is not properly conveyed to the screen reader users. \n\nCurrent heading levels:"
+      "actual_results": "The headings are marked up with incorrect heading levels so the structure of the content is not properly conveyed to the screen reader users.\n\nCurrent heading levels:"
     },
     {
       "id": 18,
@@ -131,10 +192,16 @@ const APP_DATA = {
       "actual_results": "The \"aria-hidden=true\" is provided for the above-mentioned links, due to which the screen reader does not announce the link role."
     },
     {
+      "id": 181,
+      "checkpoint": "1.3.2 - aria-hidden=true — Option 2 · Web · seen 2× — The \"aria-hidden=true\" is provided for the above-mentioned control,…",
+      "expected_results": "The \"aria-hidden=true\" is removed for the above-mentioned control, and the screen reader announces the \"+1.\".",
+      "actual_results": "The \"aria-hidden=true\" is provided for the above-mentioned control, due to which the screen reader does not announce the \"+1.\"."
+    },
+    {
       "id": 22,
       "checkpoint": "1.3.2 - Hidden content is readable with a screen reader",
-      "expected_results": "The screen reader does not announce the above mentioned hidden content during the arrow key navigation",
-      "actual_results": "The screen reader announces the above mentioned hidden content during the arrow key navigation."
+      "expected_results": "The screen reader does not announce the above-mentioned hidden content during the arrow key navigation.",
+      "actual_results": "The screen reader announces the above-mentioned hidden content during the arrow key navigation."
     },
     {
       "id": 23,
@@ -155,10 +222,52 @@ const APP_DATA = {
       "actual_results": "The screen reader focus is not maintained in the opened modal; instead, the screen reader focus goes to the parent page content during the arrow key navigation."
     },
     {
+      "id": 119,
+      "checkpoint": "1.3.2.a - Hidden or empty interactive element receives screen reader focus",
+      "expected_results": "The screen reader focus does not go to the hidden controls which are above-mentioned and are not announced.",
+      "actual_results": "The screen reader focus goes to the hidden controls and they announce the controls."
+    },
+    {
+      "id": 168,
+      "checkpoint": "1.3.2.a - Screen reader focus is lost or misplaced due to user interaction or content update",
+      "expected_results": "The screen reader focus is placed on the opened panels.",
+      "actual_results": "The screen reader focus is placed on controls outside the open panels. For example: Resize player button."
+    },
+    {
+      "id": 191,
+      "checkpoint": "1.3.2.a - Reading order of static content changes meaning",
+      "expected_results": "The screen reader announces the content on the screen in the logical order.\n\nExpected reading order:",
+      "actual_results": "The screen reader announces the content on the screen in a incorrect reading order.\n\nCurrent reading order:"
+    },
+    {
+      "id": 204,
+      "checkpoint": "1.3.3.a - Instructions rely on ability to see",
+      "expected_results": "The above-mentioned dot indicator is provided in other methods than just visually.",
+      "actual_results": "The above-mentioned dot indicator is provided only visually."
+    },
+    {
       "id": 26,
       "checkpoint": "1.3.4 - Does not rotate to new orientation",
-      "expected_results": "The app rotates to the new orientation and is displayed in the landscape view. The orientation of the content is not locked to either landscape or portrait mode unless a specific orientation is essential for the functionality. \n\nNOTE: The W3C working group that maintains the WCAG guidelines has debated the question about whether or not Success Criterion 1.3.4 Orientation applies to native mobile applications and has not come to a conclusion. They have deferred an opinion to the WCAG2ICT Task Force. Therefore, we raise this issue to allow you to weigh the risk of not allowing for orientation changes or planning for it now if / when a determination is made that it is applicable. Deque\u2019s strong recommendation is that Success Criterion 1.3.4 Orientation be taken into account on both phone and tablet devices \u2013 most certainly on tablets.",
+      "expected_results": "The app rotates to the new orientation and is displayed in the landscape view. The orientation of the content is not locked to either landscape or portrait mode unless a specific orientation is essential for the functionality. \n\nNOTE: The W3C working group that maintains the WCAG guidelines has debated the question about whether or not Success Criterion 1.3.4 Orientation applies to native mobile applications and has not come to a conclusion. They have deferred an opinion to the WCAG2ICT Task Force. Therefore, we raise this issue to allow you to weigh the risk of not allowing for orientation changes or planning for it now if / when a determination is made that it is applicable. Deque’s strong recommendation is that Success Criterion 1.3.4 Orientation be taken into account on both phone and tablet devices – most certainly on tablets.",
       "actual_results": "The app remains in portrait view and does not change to landscape view."
+    },
+    {
+      "id": 208,
+      "checkpoint": "1.3.4 - Does not rotate to new orientation — Option 2 · Native · seen 2× — The screen does not rotate to the new orientation when enabled.",
+      "expected_results": "The screen rotates to a new orientation when enabled.",
+      "actual_results": "The screen does not rotate to the new orientation when enabled."
+    },
+    {
+      "id": 187,
+      "checkpoint": "1.3.5.a - Identify input purpose missing",
+      "expected_results": "The above-mentioned form fields are provided with appropriate autocomplete attributes.\n\nExpected Auto-complete attributes:",
+      "actual_results": "The above-mentioned form fields are missing an autocomplete attribute."
+    },
+    {
+      "id": 188,
+      "checkpoint": "1.3.5.a - Identify input purpose not accurate",
+      "expected_results": "The above-mentioned form fields are provided with an accurate autocomplete attribute.\n\nExpected auto-complete attribute:",
+      "actual_results": "The above-mentioned form field is provided with an invalid autocomplete attribute.\n\nCurrent autocomplete attribute:"
     },
     {
       "id": 27,
@@ -187,14 +296,62 @@ const APP_DATA = {
     {
       "id": 31,
       "checkpoint": "1.4.1.b - Link with surrounding text",
-      "expected_results": "The above mentioned link should be conveyed using an additional visual indicator beyond just color to differentiate itself from the surrounding text, or at least have a 3:1 contrast between the link text and the surrounding text color.",
-      "actual_results": "Color alone is used to differentiate link text from the surrounding text. The contrast between the link text color and the surrounding text color is not at least 3:1."
+      "expected_results": "The above-mentioned link should be conveyed using an additional visual indicator beyond just color to differentiate itself from the surrounding text, or at least have a 3:1 contrast between the link text and the surrounding text color.",
+      "actual_results": "Color alone is used to differentiate link text from the surrounding text. The contrast between the link text color and the surrounding text color is not at least 3:1.\n\nContrast Details:\nContrast Ratio:"
+    },
+    {
+      "id": 134,
+      "checkpoint": "1.4.1.a - Color alone is used to visually convey the state of a control",
+      "expected_results": "When the keyboard focus goes to the above-mentioned control, the focus state should be conveyed using an additional visual indicator beyond just color, or the contrast ratio between the default and focused states should meet the minimum 3:1 requirement.",
+      "actual_results": "When the keyboard focus goes to the above-mentioned control, the focus state is indicated by a change in the color; however, the contrast ratio between the default and focused states does not meet the minimum requirement of 3:1.\n\nContrast Details:\nContrast ratio:"
+    },
+    {
+      "id": 135,
+      "checkpoint": "1.4.1.a - Color alone is used to visually convey the state of a control — Option 2 · Native · seen 3× — The above-mentioned controls selected state does not have a…",
+      "expected_results": "The above-mentioned controls selected state has a sufficient color contrast ratio of 3:1 with the default state color.",
+      "actual_results": "The above-mentioned controls selected state does not have a sufficient color contrast ratio of 3:1 with the default state color.\n\nContrast Details:\nSelected state color:\nContrast ratio:"
+    },
+    {
+      "id": 136,
+      "checkpoint": "1.4.1.a - Color alone is used to visually convey the state of a control — Option 3 · Web · seen 3× — A change in color indicates the selected state; however, the contrast…",
+      "expected_results": "The selected state should be conveyed using an additional visual indicator beyond just color, or the contrast ratio between the selected and default states should meet the minimum 3:1 requirement.",
+      "actual_results": "A change in color indicates the selected state; however, the contrast ratio between the selected and default states does not meet the minimum requirement of 3:1.\n\nContrast Details for the background color:\nSelected state color:\nContrast Ratio:\nContrast Details for the icon color:\nIcon color:\nContrast ratio:"
+    },
+    {
+      "id": 137,
+      "checkpoint": "1.4.1.a - Color alone is used to visually convey the state of a control — Option 4 · Web · seen 2× — The above-mentioned control's checked state is being conveyed through…",
+      "expected_results": "The above-mentioned control's checked state is being conveyed through another method instead of color alone.",
+      "actual_results": "The above-mentioned control's checked state is being conveyed through color alone, which does not have a sufficient color contrast ratio of 3:1 with the background color.\n\nContrast Details:\nContrast ratio:"
     },
     {
       "id": 32,
       "checkpoint": "1.4.3.a - Text content lacks 4.5:1 color contrast",
-      "expected_results": "The above mentioned text has a sufficient 4.5:1 color contrast with its background.",
-      "actual_results": "The above mentioned text lacks 4.5:1 color contrast with its background.\n\nContrast Details"
+      "expected_results": "The above-mentioned text has a sufficient 4.5:1 color contrast with its background.",
+      "actual_results": "The above-mentioned text lacks 4.5:1 color contrast with its background.\n\nContrast Details:\nText color:\nBackground color:\nContrast Ratio:"
+    },
+    {
+      "id": 121,
+      "checkpoint": "1.4.3.a - Text content lacks 4.5:1 color contrast — Option 2 · Native · seen 10× — The above-mentioned text does not have a sufficient color contrast…",
+      "expected_results": "The above-mentioned text has a sufficient color contrast ratio of 4.5:1 with the background color.",
+      "actual_results": "The above-mentioned text does not have a sufficient color contrast ratio of 4.5:1 with the background color.\n\nContrast Details:\nForeground text color:\nBackground color:\nContrast ratio:"
+    },
+    {
+      "id": 122,
+      "checkpoint": "1.4.3.a - Text content lacks 4.5:1 color contrast — Option 3 · Native · seen 3× — The above-mentioned text in the selected state does not have a…",
+      "expected_results": "The above-mentioned text in the selected state has a sufficient color contrast ratio of 4.5:1 with the background color.",
+      "actual_results": "The above-mentioned text in the selected state does not have a sufficient color contrast ratio of 4.5:1 with the background color.\n\nContrast Details in selected state:\nForeground text color:\nBackground color:\nContrast ratio:"
+    },
+    {
+      "id": 123,
+      "checkpoint": "1.4.3.a - Text content lacks 4.5:1 color contrast — Option 4 · Web · seen 2× — The above-mentioned text element(s) do not meet the required 4.5:1…",
+      "expected_results": "The above-mentioned text element(s) meets the required 4.5:1 color contrast ratio.",
+      "actual_results": "The above-mentioned text element(s) do not meet the required 4.5:1 color contrast ratio.\n\nContrast Details:\nForeground text color:\nBackground color:\nContrast Ratio:"
+    },
+    {
+      "id": 124,
+      "checkpoint": "1.4.3.a - Text content lacks 4.5:1 color contrast — Option 5 · Web · seen 2× — The above-mentioned text lacks a 4.5:1 color contrast with its…",
+      "expected_results": "The above-mentioned text has a 4.5:1 color contrast with its background in the error state.",
+      "actual_results": "The above-mentioned text lacks a 4.5:1 color contrast with its background in the error state.\n\nContrast Details:\nBackground color:\nContrast Ratio:"
     },
     {
       "id": 33,
@@ -217,14 +374,20 @@ const APP_DATA = {
     {
       "id": 36,
       "checkpoint": "1.4.3.a - Text on focus and on hover",
-      "expected_results": "The above mentioned text has a 4.5:1 color contrast with its background on mouse hover and on keyboard focus.",
-      "actual_results": "The above mentioned text lacks a 4.5:1 color contrast with its background on mouse hover and on keyboard focus."
+      "expected_results": "The above-mentioned text has a 4.5:1 color contrast with its background on mouse hover and on keyboard focus.",
+      "actual_results": "The above-mentioned text lacks a 4.5:1 color contrast with its background on mouse hover and on keyboard focus.\n\nContrast Details:\nBackground color:\nContrast Ratio:"
     },
     {
       "id": 37,
       "checkpoint": "1.4.4 - Resize",
       "expected_results": "When the page is zoomed to 200%, the above-specified control must be available.",
       "actual_results": "When the page is zoomed to 200%, the above-specified control is unavailable."
+    },
+    {
+      "id": 197,
+      "checkpoint": "1.4.4 - Resize — Option 2 · Web · seen 6× — When the page is zoomed to 200%, the above-mentioned functionality is…",
+      "expected_results": "When the page is zoomed to 200%, the above-mentioned functionality must be available.",
+      "actual_results": "When the page is zoomed to 200%, the above-mentioned functionality is unavailable."
     },
     {
       "id": 38,
@@ -235,14 +398,62 @@ const APP_DATA = {
     {
       "id": 39,
       "checkpoint": "1.4.10 - Reflow",
-      "expected_results": "When the page is adjusted to an equivalent width of 320px, the above-mentioned control must be available.",
-      "actual_results": "When the page is adjusted to an equivalent width of 320px, the above-mentioned control is unavailable."
+      "expected_results": "When the page is adjusted to an equivalent width of 320px, the above-mentioned content and control must be available.",
+      "actual_results": "When the page is adjusted to an equivalent width of 320px, the above-mentioned content and control is unavailable."
+    },
+    {
+      "id": 176,
+      "checkpoint": "1.4.10 - Reflow — Option 2 · Web · seen 9× — When the page is adjusted to an equivalent width of 320px, the…",
+      "expected_results": "When the page is adjusted to an equivalent width of 320px, the above-mentioned content must be available.",
+      "actual_results": "When the page is adjusted to an equivalent width of 320px, the above-mentioned content is unavailable."
+    },
+    {
+      "id": 177,
+      "checkpoint": "1.4.10 - Reflow — Option 3 · Web · seen 4× — When the page is adjusted to an equivalent width of 320px, the…",
+      "expected_results": "When the page is adjusted to an equivalent width of 320px, the above-mentioned elements must be available without overlapping.",
+      "actual_results": "When the page is adjusted to an equivalent width of 320px, the above-mentioned elements are overlaps with the other elements."
+    },
+    {
+      "id": 178,
+      "checkpoint": "1.4.10 - Reflow — Option 4 · Web · seen 2× — When the page is adjusted to an equivalent width of 320px, the…",
+      "expected_results": "When the page is adjusted to an equivalent width of 320px, the above-mentioned content and functionality must be available.",
+      "actual_results": "When the page is adjusted to an equivalent width of 320px, the above-mentioned content and functionality are unavailable."
+    },
+    {
+      "id": 179,
+      "checkpoint": "1.4.10 - Reflow — Option 5 · Web · seen 2× — When the page is adjusted to an equivalent width of 320px, the…",
+      "expected_results": "When the page is adjusted to an equivalent width of 320px, the above-mentioned content must be fit with in the 320px width equivalent view.",
+      "actual_results": "When the page is adjusted to an equivalent width of 320px, the above-mentioned content does not fit in the 320px width equivalent view. the above-mentioned content requires two directional scrolling to view the content."
     },
     {
       "id": 40,
       "checkpoint": "1.4.11.a - Active user interface component lacks 3 to 1 contrast ratio",
-      "expected_results": "The above mentioned form fields visual boundary have a minimum 3:1 color contrast ratio with its adjacent background.",
-      "actual_results": "The above mentioned form fields visual boundary lacks a 3:1 color contrast with its adjacent background.\n\nContrast Details"
+      "expected_results": "The above-mentioned control's visual boundary has a minimum 3:1 color contrast ratio with its adjacent background.",
+      "actual_results": "The above-mentioned control's visual boundary lacks a 3:1 color contrast with its adjacent background.\n\nContrast Details:\nContrast Ratio:"
+    },
+    {
+      "id": 125,
+      "checkpoint": "1.4.11.a - Active user interface component lacks 3 to 1 contrast ratio — Option 2 · Native · seen 5× — The above-mentioned elements visual boundary does not have a…",
+      "expected_results": "The above-mentioned elements visual boundary has a sufficient color contrast ratio of 3:1 with the background color.",
+      "actual_results": "The above-mentioned elements visual boundary does not have a sufficient color contrast ratio of 3:1 with the background color.\n\nContrast Details:\nBackground color:\nContrast ratio:"
+    },
+    {
+      "id": 126,
+      "checkpoint": "1.4.11.a - Active user interface component lacks 3 to 1 contrast ratio — Option 3 · Web · seen 4× — The above-mentioned control's visual boundary lacks a 3:1 color…",
+      "expected_results": "The above-mentioned control's visual boundary has a minimum 3:1 color contrast ratio with its adjacent background in its off state.",
+      "actual_results": "The above-mentioned control's visual boundary lacks a 3:1 color contrast with its adjacent background in its off state.\n\nContrast Details for the circle:\nContrast Ratio:\nContrast Details for the rectangle:"
+    },
+    {
+      "id": 127,
+      "checkpoint": "1.4.11.a - Active user interface component lacks 3 to 1 contrast ratio — Option 4 · Web · seen 2× — The above-mentioned control's visual boundary lacks a 3:1 color…",
+      "expected_results": "The above-mentioned control's visual boundary have a minimum 3:1 color contrast ratio with its adjacent background.",
+      "actual_results": "The above-mentioned control's visual boundary lacks a 3:1 color contrast with its adjacent background.\n\nContrast Ratio:"
+    },
+    {
+      "id": 128,
+      "checkpoint": "1.4.11.a - Active user interface component lacks 3 to 1 contrast ratio — Option 5 · Native · seen 2× — The visual boundary of the above-mentioned elements lacks the…",
+      "expected_results": "The visual boundary of the above-mentioned elements has a sufficient color contrast ratio of 3:1 with the background color.",
+      "actual_results": "The visual boundary of the above-mentioned elements lacks the required color contrast ratio of 3:1 with the background color.\n\nContrast Details:\nContrast Ratio:"
     },
     {
       "id": 41,
@@ -253,20 +464,68 @@ const APP_DATA = {
     {
       "id": 42,
       "checkpoint": "1.4.11.b - State of active component lacks 3 to 1 contrast ratio",
-      "expected_results": "The above-mentioned control's selected state color needs to be greater than or equal to 3:1 to its adjacent color.",
-      "actual_results": "The above-mentioned control's selected state color is less than 3:1 to its adjacent color.\n\nContrast Details"
+      "expected_results": "The above-mentioned control's selected state indication color needs to be greater than or equal to 3:1 to its adjacent color.",
+      "actual_results": "The above-mentioned control's selected state indication color is less than 3:1 to its adjacent color.\n\nContrast Details:\nSelected state indication color:\nContrast Ratio:"
+    },
+    {
+      "id": 144,
+      "checkpoint": "1.4.11.b - State of active component lacks 3 to 1 contrast ratio — Option 2 · Native · seen 6× — The above-mentioned control's selected state does not have a…",
+      "expected_results": "The above-mentioned control's selected state has a sufficient color contrast ratio of 3:1 with the background color.",
+      "actual_results": "The above-mentioned control's selected state does not have a sufficient color contrast ratio of 3:1 with the background color.\n\nContrast Details:\nSelected state indicator color:\nBackground color:\nContrast ratio:"
+    },
+    {
+      "id": 145,
+      "checkpoint": "1.4.11.b - State of active component lacks 3 to 1 contrast ratio — Option 3 · Web · seen 4× — The above-mentioned control's visual boundary color is less than 3:1…",
+      "expected_results": "The above-mentioned control's visual boundary color needs to be greater than or equal to 3:1 to its adjacent color on hover and focus.",
+      "actual_results": "The above-mentioned control's visual boundary color is less than 3:1 to its adjacent color on its hover and focus.\n\nContrast Details for the rectangle on focus and hover:\nContrast Ratio:"
+    },
+    {
+      "id": 146,
+      "checkpoint": "1.4.11.b - State of active component lacks 3 to 1 contrast ratio — Option 4 · Web · seen 2× — The above-mentioned control's visual boundary color is less than 3:1…",
+      "expected_results": "The above-mentioned control's visual boundary color needs to be greater than or equal to 3:1 to its adjacent color on hover.",
+      "actual_results": "The above-mentioned control's visual boundary color is less than 3:1 to its adjacent color on hover.\n\nContrast Details:\nContrast Ratio:"
     },
     {
       "id": 43,
       "checkpoint": "1.4.11.b - Focus indicator lacks 3 to 1 contrast ratio",
-      "expected_results": "When the keyboard focus goes to the above mentioned element the focus indicator has a minimum of 3:1 color contrast with its background.",
-      "actual_results": "When the keyboard focus goes to the above mentioned element the focus indicator lacks 3:1 color contrast with its background."
+      "expected_results": "When the keyboard focus goes to the above-mentioned element, the focus indicator has a minimum of 3:1 color contrast with its background.",
+      "actual_results": "When the keyboard focus goes to the above-mentioned element, the focus indicator lacks 3:1 color contrast with its background.\n\nContrast Details:\nFocus indicator color:\nContrast Ratio:"
+    },
+    {
+      "id": 189,
+      "checkpoint": "1.4.11.b - Focus indicator lacks 3 to 1 contrast ratio — Option 2 · Web · seen 4× — The focus indicator for the above-mentioned elements lacks the…",
+      "expected_results": "When the keyboard focus goes to the above-mentioned element, the focus indicator has a minimum of 3:1 color contrast with its background.",
+      "actual_results": "The focus indicator for the above-mentioned elements lacks the required color contrast ratio of 3:1 with the background color.\n\nContrast Details:\nFocus indicator color:\nContrast Ratio:"
+    },
+    {
+      "id": 190,
+      "checkpoint": "1.4.11.b - Focus indicator lacks 3 to 1 contrast ratio — Option 3 · Web · seen 2× — When the keyboard focus goes to the above-mentioned element, the…",
+      "expected_results": "When the keyboard focus goes to the above-mentioned element, the focus indicator has a minimum of 3:1 color contrast with both its inner & outer backgrounds.",
+      "actual_results": "When the keyboard focus goes to the above-mentioned element, the focus indicator lacks 3:1 color contrast with both its inner & outer backgrounds.\n\nContrast Details with the outer background:\nFocus indicator color:\nContrast Ratio:\nContrast Details with the inner background:"
     },
     {
       "id": 44,
       "checkpoint": "1.4.11.c - An icon lacks 3 to 1 contrast ratio",
       "expected_results": "The above-mentioned icons must have a minimum 3:1 color contrast with their background.",
-      "actual_results": "The above-mentioned icons lacks a 3:1 contrast ratio with their background."
+      "actual_results": "The above-mentioned icons lacks a 3:1 contrast ratio with their background.\n\nContrast Details:\nIcon color:\nContrast Ratio:"
+    },
+    {
+      "id": 151,
+      "checkpoint": "1.4.11.c - An icon lacks 3 to 1 contrast ratio — Option 2 · Web · seen 3× — The above-mentioned graphical objects fail to meet the required 3:1…",
+      "expected_results": "The above-mentioned graphical object must have a minimum 3:1 color contrast with their background.",
+      "actual_results": "The above-mentioned graphical objects fail to meet the required 3:1 color contrast ratio with the background color.\n\nContrast Details:\nContrast Ratio:"
+    },
+    {
+      "id": 152,
+      "checkpoint": "1.4.11.c - An icon lacks 3 to 1 contrast ratio — Option 3 · Native · seen 3× — The above-mentioned elements selected state indicator color does not…",
+      "expected_results": "The above-mentioned elements selected state indicator color has a sufficient color contrast of 3:1 one with the background color.",
+      "actual_results": "The above-mentioned elements selected state indicator color does not have a sufficient color contrast of 3:1 one with the background color.\n\nContrast Details:\nSelected state color:\nBackground color:\nContrast ratio:"
+    },
+    {
+      "id": 153,
+      "checkpoint": "1.4.11.c - An icon lacks 3 to 1 contrast ratio — Option 4 · Native · seen 2× — The above-mentioned icon does not have a sufficient color contrast of…",
+      "expected_results": "The above-mentioned icon has a sufficient color contrast of 3:1 with the background color.",
+      "actual_results": "The above-mentioned icon does not have a sufficient color contrast of 3:1 with the background color.\n\nContrast details:\nIcon color:\nBackground Color:\nContrast ratio:"
     },
     {
       "id": 45,
@@ -283,7 +542,7 @@ const APP_DATA = {
     {
       "id": 47,
       "checkpoint": "1.4.13 - Additional content not dismissible",
-      "expected_results": "The above-mentioned tooltip is dismissible with the keyboard without moving the mouse hover or keyboard focus. \n\nNote: In case of tooltips within the modal, when the user presses the Escape key to dismiss the tooltip content that appears on hover over the specified controls, the tooltip should be dismissed on the first press of the Escape key. If the user presses the Escape key a second time, it should then dismiss the modal.",
+      "expected_results": "The above-mentioned tooltip is dismissible with the keyboard without moving the mouse hover or keyboard focus.",
       "actual_results": "The above-mentioned tooltip is not dismissible without moving the mouse hover or keyboard focus."
     },
     {
@@ -302,7 +561,25 @@ const APP_DATA = {
       "id": 50,
       "checkpoint": "2.1.1 - Function cannot be performed by keyboard alone",
       "expected_results": "The above-specified controls must be fully accessible to keyboard users. Users should be able to navigate to the controls using standard keyboard interactions.",
-      "actual_results": "When the user navigates using the tab key, the keyboard focus does not go to the above-mentioned controls."
+      "actual_results": "When the user navigates using the tab key, the keyboard focus does not go to the above-mentioned controls. As a result, controls are not accessible to keyboard users."
+    },
+    {
+      "id": 173,
+      "checkpoint": "2.1.1 - Function cannot be performed by keyboard alone — Option 2 · Web · seen 4× — When the user navigates using the tab key, the keyboard focus does…",
+      "expected_results": "The above-mentioned control must be fully accessible to keyboard users. Users should be able to navigate to the controls using standard keyboard interactions.",
+      "actual_results": "When the user navigates using the tab key, the keyboard focus does not go to the above-mentioned control. As a result, controls are not accessible to keyboard users."
+    },
+    {
+      "id": 174,
+      "checkpoint": "2.1.1 - Function cannot be performed by keyboard alone — Option 3 · Web · seen 2× — When the user navigates using the tab key, the keyboard focus goes to…",
+      "expected_results": "The above-mentioned controls must be fully accessible to keyboard users. Users should be able to navigate to the controls and operate them using standard keyboard interactions.",
+      "actual_results": "When the user navigates using the tab key, the keyboard focus goes to the above-mentioned controls, but they are not operable."
+    },
+    {
+      "id": 175,
+      "checkpoint": "2.1.1 - Function cannot be performed by keyboard alone — Option 4 · Web · seen 2× — When the user navigates using the tab key, the keyboard focus does…",
+      "expected_results": "The above-mentioned controls must be fully accessible to keyboard users. Users should be able to navigate to the controls using standard keyboard interactions.",
+      "actual_results": "When the user navigates using the tab key, the keyboard focus does not go to the above-mentioned controls. As a result, controls are not accessible to keyboard users."
     },
     {
       "id": 51,
@@ -311,10 +588,40 @@ const APP_DATA = {
       "actual_results": "When the screen reader user activates the checkbox using the enter/space key, the action is not performed."
     },
     {
+      "id": 164,
+      "checkpoint": "2.1.1 - Action cannot be performed with a screen reader turned on — Option 2 · Native · seen 2× — The controls are not operable with the screen reader turned on.",
+      "expected_results": "The above-mentioned controls are operable with the screen reader turned on.",
+      "actual_results": "The controls are not operable with the screen reader turned on."
+    },
+    {
+      "id": 165,
+      "checkpoint": "2.1.1 - Action cannot be performed with a screen reader turned on — Option 3 · Native · seen 2× — The above-mentioned cannot be achieved with the screen reader turned…",
+      "expected_results": "The above-mentioned can be achieved with the screen reader turned on.",
+      "actual_results": "The above-mentioned cannot be achieved with the screen reader turned on."
+    },
+    {
+      "id": 166,
+      "checkpoint": "2.1.1 - Action cannot be performed with a screen reader turned on — Option 4 · Web · seen 2× — The screen reader user is able to zoom but is not able to move around…",
+      "expected_results": "The screen reader user is able to zoom and move around the image.",
+      "actual_results": "The screen reader user is able to zoom but is not able to move around the image."
+    },
+    {
       "id": 52,
       "checkpoint": "2.1.1 - Method to dismiss modal without submitting data is not available",
       "expected_results": "The keyboard user must have a way to dismiss the dialog without selecting an option from the expanded dialog using the Esc key.",
       "actual_results": "The keyboard user is not able to dismiss the dialog without selecting an option from the expanded dialog"
+    },
+    {
+      "id": 161,
+      "checkpoint": "2.1.1.a - Action cannot be performed using switch control",
+      "expected_results": "The above-mentioned control is operable wit the switch access turned on.",
+      "actual_results": "The above-mentioned control is not operable wit the switch access turned on."
+    },
+    {
+      "id": 211,
+      "checkpoint": "2.1.1.a - Action cannot be performed using Voice Control",
+      "expected_results": "The above-mentioned can be achieved with the screen reader turned on.",
+      "actual_results": "The above-mentioned cannot be achieved with the screen reader turned on."
     },
     {
       "id": 53,
@@ -325,20 +632,38 @@ const APP_DATA = {
     {
       "id": 54,
       "checkpoint": "2.2.1 - Content visually appears and disappears with no ability to adjust timing",
-      "expected_results": "The above mentioned status message must be displayed on the screen until the user dismisses it.",
-      "actual_results": "The above mentioned status message appears on the screen, but does not stay until the user closes it, preventing users from pursuing the information."
+      "expected_results": "The above-mentioned toast message is dismissed when the user dismisses it.",
+      "actual_results": "The above-mentioned toast message disappears with out user intervention after a period of time."
     },
     {
       "id": 55,
       "checkpoint": "2.2.2.a - Auto-playing media or animation has no mechanism to pause, stop, or hide",
       "expected_results": "A mechanism must be provided that allows users to pause, stop, or hide the background color-changing animation.",
-      "actual_results": "The '---------' screen has a background color changing animation, and users don\u2019t have any option to pause, stop, or hide it."
+      "actual_results": "The '---------' screen has a background color changing animation, and users don’t have any option to pause, stop, or hide it."
+    },
+    {
+      "id": 162,
+      "checkpoint": "2.2.2.a - Auto-playing media or animation has no mechanism to pause, stop, or hide — Option 2 · Native · seen 2× — The above-mentioned auto-playing content cannot be paused, stopped,…",
+      "expected_results": "The above-mentioned auto-playing media is provided with controls to pause, stop, or hide it.",
+      "actual_results": "The above-mentioned auto-playing content cannot be paused, stopped, or hidden."
+    },
+    {
+      "id": 163,
+      "checkpoint": "2.2.2.a - Auto-playing media or animation has no mechanism to pause, stop, or hide — Option 3 · Web · seen 2× — The above-mentioned animation does not have any option to pause,…",
+      "expected_results": "A mechanism must be provided that allows users to pause, stop, or hide the changing animation.",
+      "actual_results": "The above-mentioned animation does not have any option to pause, stop, or hide it."
     },
     {
       "id": 56,
       "checkpoint": "2.4.2 - Page TITLE element does not identify purpose of page",
       "expected_results": "The screen reader announces the page title as ------------------",
       "actual_results": "The screen reader announces the page title as -------------------- which does not identify the purpose of the page."
+    },
+    {
+      "id": 199,
+      "checkpoint": "2.4.2 - Page TITLE element does not identify purpose of page — Option 2 · Web · seen 3× — The screen reader announces the page title as \"Adobe Campaign\" which…",
+      "expected_results": "The screen reader announces the page title as \"Campaigns | Adobe campaign\" or similar.",
+      "actual_results": "The screen reader announces the page title as \"Adobe Campaign\" which does not identify the purpose of the page."
     },
     {
       "id": 57,
@@ -353,16 +678,34 @@ const APP_DATA = {
       "actual_results": "While tabbing through the \"----------------\" dialog the keyboard focus goes to the dialog background controls"
     },
     {
+      "id": 169,
+      "checkpoint": "2.4.3 - Keyboard focus is not maintained in modal — Option 2 · Web · seen 2× — While tabbing through the \"Adobe Exchange Payment\" dialog, the…",
+      "expected_results": "While tabbing through the \"Adobe Exchange Payment\" dialog, the keyboard focus must be trapped within the dialog.",
+      "actual_results": "While tabbing through the \"Adobe Exchange Payment\" dialog, the keyboard focus goes to the dialog background controls."
+    },
+    {
       "id": 59,
       "checkpoint": "2.4.3 - Modal is closed, focus is not returned to trigger",
       "expected_results": "When the \"-----------\" dialog is closed, the keyboard focus must be placed on the modal dialog trigger \"----------\" button.",
       "actual_results": "When the \"----------------\" dialog is closed, the keyboard focus is not placed on the modal dialog trigger \"----------\" button."
     },
     {
+      "id": 183,
+      "checkpoint": "2.4.3 - Modal is closed, focus is not returned to trigger — Option 2 · Web · seen 2× — When the \"Delete Asset\" dialog is closed, the keyboard focus is not…",
+      "expected_results": "When the \"Delete Asset\" dialog is closed, the keyboard focus must be placed on the modal dialog trigger \"More options\" button of the checked image.",
+      "actual_results": "When the \"Delete Asset\" dialog is closed, the keyboard focus is not placed on the modal dialog trigger \"More options\" button of the checked image."
+    },
+    {
       "id": 60,
       "checkpoint": "2.4.3 - Hidden or empty element receives focus",
       "expected_results": "The keyboard focus does not fall on the hidden elements.",
       "actual_results": "While tabbing to the above-specified controls, the keyboard focus falls on the visually hidden elements."
+    },
+    {
+      "id": 196,
+      "checkpoint": "2.4.3 - Hidden or empty element receives focus — Option 2 · Web · seen 2× — While tabbing to the above-mentioned modal, the keyboard focus falls…",
+      "expected_results": "The keyboard focus does not fall on the hidden elements.",
+      "actual_results": "While tabbing to the above-mentioned modal, the keyboard focus falls on the visually hidden elements."
     },
     {
       "id": 61,
@@ -373,8 +716,8 @@ const APP_DATA = {
     {
       "id": 62,
       "checkpoint": "2.4.3 - Keyboard focus is lost or misplaced due to user interaction or content update",
-      "expected_results": "When the user expands/collapses the above specified accordion controls, the keyboard focus should be present on the trigger accordion control.",
-      "actual_results": "When the user expands/collapses the above specified accordion controls, the keyboard focus is lost and keyboard focus does not appears"
+      "expected_results": "When the user activates the above-mentioned controls, the keyboard focus should be present on the trigger control.",
+      "actual_results": "When the user activates the above-mentioned controls, the keyboard focus is lost and keyboard focus moves to the top controls of the page (back button)."
     },
     {
       "id": 63,
@@ -395,6 +738,12 @@ const APP_DATA = {
       "actual_results": "When the screen reader focuses goes to the above mentioned link, the name of the link is announced as the --------------"
     },
     {
+      "id": 195,
+      "checkpoint": "2.4.4 - Purpose of link — Option 2 · Web · seen 3× — When the screen reader focus goes to the above-mentioned link, the…",
+      "expected_results": "The screen reader should announce a descriptive and unique link text for the control.\n\nSuggested link text:",
+      "actual_results": "When the screen reader focus goes to the above-mentioned link, the name of the link is announced as the \"Open share.\"."
+    },
+    {
       "id": 66,
       "checkpoint": "2.4.4 - Multiple links",
       "expected_results": "The screen reader must announce unique descriptive names for the above-mentioned links",
@@ -403,20 +752,44 @@ const APP_DATA = {
     {
       "id": 67,
       "checkpoint": "2.4.6 - Controls have same name but different actions",
-      "expected_results": "The screen reader must announce unique descriptive names for the above-mentioned controls",
-      "actual_results": "When the screen reader focus goes to the above-mentioned elements screen reader announces the same name for the elements.\n\nScreen reader announcement:---"
+      "expected_results": "The screen reader must announce unique descriptive names for the above-mentioned controls.\n\nExpected screen reader announcement:",
+      "actual_results": "When the screen reader focus goes to the above-mentioned elements, the screen reader announces the same name for the elements."
     },
     {
       "id": 68,
       "checkpoint": "2.4.6 - Programmatic label does not convey purpose of control",
-      "expected_results": "The screen reader announces the descriptive programmatic label for the above mentioned controls\n\nSuggested Programmatic label:--------",
-      "actual_results": "The screen reader does not announce the descriptive programmatic label for the above mentioned controls\n\nCurrent Programmatic label: ---------"
+      "expected_results": "The screen reader announces the descriptive programmatic label for the above-mentioned controls.\n\nSuggested Programmatic label:",
+      "actual_results": "The screen reader does not announce the descriptive programmatic label for the above-mentioned controls.\n\nCurrent Programmatic label:"
+    },
+    {
+      "id": 157,
+      "checkpoint": "2.4.6 - Programmatic label does not convey purpose of control — Option 2 · Native · seen 2× — The screen reader does not announce the descriptive name for the…",
+      "expected_results": "The screen reader announces the descriptive name for the above-mentioned control.\n\nExpected screen reader announcement:",
+      "actual_results": "The screen reader does not announce the descriptive name for the above-mentioned control.\n\nCurrent screen reader announcement:"
     },
     {
       "id": 69,
       "checkpoint": "2.4.7 - Focus indicator missing",
-      "expected_results": "When the keyboard focus goes to the above-specified control, a visual focus indicator appears.",
-      "actual_results": "When the keyboard focus goes to the above-specified control, a visual focus indicator is missing."
+      "expected_results": "When the keyboard focus goes to the above-mentioned section, a visual focus indicator appears.",
+      "actual_results": "When the keyboard focus goes to the above-mentioned section, a visual focus indicator is missing."
+    },
+    {
+      "id": 170,
+      "checkpoint": "2.4.7 - Focus indicator missing — Option 2 · Web · seen 2× — The above-mentioned element does not have a focus indicator on…",
+      "expected_results": "The above-mentioned element's focus indicator is present and is visible on receiving the focus.",
+      "actual_results": "The above-mentioned element does not have a focus indicator on receiving the focus."
+    },
+    {
+      "id": 171,
+      "checkpoint": "2.4.7 - Focus indicator missing — Option 3 · Web · seen 2× — The above-mentioned controls receives the focus twice and during the…",
+      "expected_results": "When the keyboard focus goes to the above-mentioned control, a visual focus indicator appears.",
+      "actual_results": "The above-mentioned controls receives the focus twice and during the first instance of focus, a visual focus indicator is missing."
+    },
+    {
+      "id": 172,
+      "checkpoint": "2.4.7 - Focus indicator missing — Option 4 · Web · seen 2× — The above-mentioned elements focus indicator is not visible when…",
+      "expected_results": "The above-mentioned elements focus indicator is visible when these controls receive the focus in their selected state.",
+      "actual_results": "The above-mentioned elements focus indicator is not visible when these controls receive the focus in their selected state."
     },
     {
       "id": 70,
@@ -431,10 +804,28 @@ const APP_DATA = {
       "actual_results": "The keyboard focus is obscured, and the element is not visible during keyboard navigation."
     },
     {
+      "id": 180,
+      "checkpoint": "2.4.11 - Focus not obsurced — Option 2 · Web · seen 2× — The keyboard focus is obscured, and the element is not visible during…",
+      "expected_results": "The keyboard focus is not obscured during the shift + tab key keyboard navigation. Ensure that the focused element is visible when the element receives focus.",
+      "actual_results": "The keyboard focus is obscured, and the element is not visible during the shift + tab key keyboard navigation."
+    },
+    {
       "id": 72,
       "checkpoint": "2.5.1 - Path-based gesture required",
-      "expected_results": "The specified links can be navigated without requiring the use of a path-based gesture.",
-      "actual_results": "The specified links are arranged vertically; however, navigating to the next link requires the user to swipe right, which involves a path-based gesture"
+      "expected_results": "Users can perform path-based gesture functionality with only single-pointer actions (e.g., taps, double taps, long presses, etc), or an alternative mechanism to perform the same path-based gesture is available.",
+      "actual_results": "The above-specified controls needed a path-based gesture to view the controls."
+    },
+    {
+      "id": 158,
+      "checkpoint": "2.5.1 - Path-based gesture required — Option 2 · Native · seen 3× — The above-mentioned sections requires the path based gesture to view…",
+      "expected_results": "The above-mentioned sections contains a single pointer alternative along with the path based gesture to view the complete content.",
+      "actual_results": "The above-mentioned sections requires the path based gesture to view the complete content."
+    },
+    {
+      "id": 159,
+      "checkpoint": "2.5.1 - Path-based gesture required — Option 3 · Native · seen 2× — The above control requires path based gesture to go back to the first…",
+      "expected_results": "The above control does not require path based gesture to go back to the first slide from the last slide.",
+      "actual_results": "The above control requires path based gesture to go back to the first slide (previous slides) from the last slide."
     },
     {
       "id": 73,
@@ -451,20 +842,26 @@ const APP_DATA = {
     {
       "id": 75,
       "checkpoint": "2.5.3 - Accessible name does not contain visible label",
-      "expected_results": "When the screen reader focus goes to the above mentioned controls the screen reader includes the visible label in the screen reader announcement.\n\nExpected screen reader announcement:-------",
-      "actual_results": "When the screen reader focus goes to the above mentioned controls the screen reader announcement does not include the visible label.\n\nCurrent screen reader announcement-----"
+      "expected_results": "When the screen reader focus goes to the above-mentioned controls, the screen reader includes the visible label in the screen reader announcement.\n\nExpected screen reader announcement:",
+      "actual_results": "When the screen reader focus goes to the above-mentioned controls, the screen reader announcement does not include the visible label.\n\nCurrent screen reader announcement:"
+    },
+    {
+      "id": 185,
+      "checkpoint": "2.5.3 - Accessible name does not contain visible label — Option 2 · Web · seen 2× — When the screen reader focus goes to the above-mentioned control, the…",
+      "expected_results": "When the screen reader focus goes to the above-mentioned control, the screen reader includes the visible label in the screen reader announcement.\n\nExpected screen reader announcement:",
+      "actual_results": "When the screen reader focus goes to the above-mentioned control, the screen reader announcement does not include the visible label.\n\nCurrent screen reader announcement:"
     },
     {
       "id": 76,
       "checkpoint": "2.5.7 - Dragging movements",
-      "expected_results": "There is an alternative method to accomplish the same function that can be accomplished using single-pointer e.g. up/down/left/right buttons.",
+      "expected_results": "There is an alternative method to accomplish the same function that can be accomplished using single-pointer.",
       "actual_results": "Drag and drop functionality is used to resize the column headers and there is no alternative method to accomplish the same function that can be accomplished using single-pointer."
     },
     {
       "id": 77,
       "checkpoint": "2.5.8 - Target Size",
-      "expected_results": "The target size of the mentioned elements has a sufficient target size of 24 X 24 CSS px.",
-      "actual_results": "The target size of the mentioned elements does not have a target size of at least 24 X 24 CSS px. \nCurrent target size: 22 X 23"
+      "expected_results": "The target size of the above-mentioned elements has a sufficient target size of 24 x 24 CSS px.",
+      "actual_results": "The target size of the above-mentioned elements does not have a target size of at least 24 x 24 CSS px.\n\nCurrent target size:"
     },
     {
       "id": 78,
@@ -503,6 +900,18 @@ const APP_DATA = {
       "actual_results": "The above mentioned select drop down does not have visible label and the purpose of the drop down is not clear without a visible label."
     },
     {
+      "id": 129,
+      "checkpoint": "3.3.2 - Select or dropdown control missing a visible label — Option 2 · Web · seen 2× — The above-mentioned select drop-down does not have a visible label,…",
+      "expected_results": "The above-mentioned select drop-down must have a visible label to make its purpose clear and associate the visible label with the select drop-down.",
+      "actual_results": "The above-mentioned select drop-down does not have a visible label, and the purpose of the drop-down is not clear without a visible label."
+    },
+    {
+      "id": 130,
+      "checkpoint": "3.3.2 - Select or dropdown control missing a visible label — Option 3 · Web · seen 2× — The above-mentioned select drop-down controls do not have a visible…",
+      "expected_results": "The above-mentioned select drop-down controls must have a visible label to make their purpose clear, and associate the visible label with the select drop-down.",
+      "actual_results": "The above-mentioned select drop-down controls do not have a visible label, and the purpose of the drop-down is not clear without a visible label."
+    },
+    {
       "id": 84,
       "checkpoint": "3.3.2 - Visible group label missing",
       "expected_results": "The visible group label should available for the Hours and Minutes spin button.",
@@ -511,7 +920,7 @@ const APP_DATA = {
     {
       "id": 85,
       "checkpoint": "3.3.2 - Instructions are inaccurate or incomplete for assistive technology users",
-      "expected_results": "The provided instructions are not functional for the sliders. Either remove the instructions (\u2018Press Escape or double click to reset the slider to its default value\u2019) or implement the functionality as described",
+      "expected_results": "The provided instructions are not functional for the sliders. Either remove the instructions (‘Press Escape or double click to reset the slider to its default value’) or implement the functionality as described",
       "actual_results": "While navigating with the Tab key, when the screen reader focus moves to the sliders, it announces the following instruction for all the sliders \n- 50 slider Press escape or double click to reset the slider to its default value. \n"
     },
     {
@@ -523,14 +932,32 @@ const APP_DATA = {
     {
       "id": 87,
       "checkpoint": "4.1.2.a - Button missing role",
-      "expected_results": "The screen reader announces the button role for the above mentioned elements",
-      "actual_results": "The screen reader does not announce the button role for the above mentioned controls."
+      "expected_results": "The screen reader announces the button role for the above-mentioned elements.",
+      "actual_results": "The screen reader does not announce the button role for the above-mentioned controls."
     },
     {
       "id": 88,
       "checkpoint": "4.1.2.a - Button: Button does not have a name",
-      "expected_results": "The screen reader announces the descriptive button name for the above mentioned button.\n\nExpected screen reader announcement:------",
-      "actual_results": "The screen reader does not announce the descriptive button name for the above mentioned button.\n\nCurrent Screen reader announcement:"
+      "expected_results": "The screen reader announces the descriptive name for the above-mentioned controls.",
+      "actual_results": "The screen reader does not announce the name for the above-mentioned controls."
+    },
+    {
+      "id": 139,
+      "checkpoint": "4.1.2.a - Button: Button does not have a name — Option 2 · Native · seen 4× — The screen reader does not announce the names for above-mentioned…",
+      "expected_results": "The screen reader announces descriptive names for the above-mentioned elements.\n\nExpected screen reader announcement:",
+      "actual_results": "The screen reader does not announce the names for above-mentioned elements."
+    },
+    {
+      "id": 140,
+      "checkpoint": "4.1.2.a - Button: Button does not have a name — Option 3 · Web + Native · seen 3× — The screen reader does not announce the descriptive button name for…",
+      "expected_results": "The screen reader announces the descriptive button name for the above-mentioned button.\n\nExpected screen reader announcement:",
+      "actual_results": "The screen reader does not announce the descriptive button name for the above-mentioned button.\n\nCurrent screen reader announcement:"
+    },
+    {
+      "id": 141,
+      "checkpoint": "4.1.2.a - Button: Button does not have a name — Option 4 · Web · seen 2× — The screen reader does not announce the button name for the…",
+      "expected_results": "The screen reader announces the descriptive button name for the above-mentioned button.\n\nExpected screen reader announcement:",
+      "actual_results": "The screen reader does not announce the button name for the above-mentioned button."
     },
     {
       "id": 89,
@@ -563,22 +990,46 @@ const APP_DATA = {
       "actual_results": "When the screen reader focus goes to the above-mentioned selected controls, the screen reader does not announce the selected state."
     },
     {
+      "id": 147,
+      "checkpoint": "4.1.2.a - Selected state — Option 2 · Native · seen 3× — The screen reader does not announce the selected state for the…",
+      "expected_results": "The screen reader announces the selected state for the above-mentioned selected controls.",
+      "actual_results": "The screen reader does not announce the selected state for the above-mentioned selected controls."
+    },
+    {
+      "id": 148,
+      "checkpoint": "4.1.2.a - Selected state — Option 3 · Native · seen 2× — The screen reader does not announce the selected state indication…",
+      "expected_results": "The screen reader announces the selected state indication information announcement for the above-mentioned elements.",
+      "actual_results": "The screen reader does not announce the selected state indication information announcement for the above-mentioned elements."
+    },
+    {
       "id": 94,
       "checkpoint": "4.1.2.a - Pressed state",
-      "expected_results": "When the screen reader focus goes to the above mentioned controls the screen reader must announce the pressed state.",
-      "actual_results": "When the screen reader focus goes to the above mentioned control the screen reader does not announce the pressed state."
+      "expected_results": "When the screen reader focus goes to the above-mentioned controls, the screen reader must announce the pressed state.",
+      "actual_results": "When the screen reader focus goes to the above-mentioned control, the screen reader does not announce the pressed state."
     },
     {
       "id": 95,
       "checkpoint": "4.1.2.a - Expand/collapse state",
-      "expected_results": "The specified button functions as a toggle. When the screen reader focuses on it, it should announce the button\u2019s expand or collapse state. \n",
-      "actual_results": "While tabbing when the screen reader focus goes to the above specified toggle button, the screen reader announces as following \n- Overlay Trigger button \n"
+      "expected_results": "The above-mentioned button functions as a toggle. When the screen reader focuses on it, it should announce the button's expand or collapse state.",
+      "actual_results": "When the screen reader focus goes to the above-mentioned toggle button, the screen reader announces the following - Permissions button."
+    },
+    {
+      "id": 138,
+      "checkpoint": "4.1.2.a - Expand/collapse state — Option 2 · Native · seen 2× — The screen reader does not announce the expande or collapse when…",
+      "expected_results": "The screen reader announces the expand or collapse state for the above-mentioned controls when interacted.",
+      "actual_results": "The screen reader does not announce the expande or collapse when interacting with the above-mentioned controls."
     },
     {
       "id": 96,
       "checkpoint": "4.1.2.a - Disabled state",
       "expected_results": "When the screen reader focus goes to the above mentioned button the screen reader must announce the disabled state for the above mentioned controls.",
       "actual_results": "When the screen reader focus goes to the above mentioned controls the screen reader does not announce the disabled state for the above mentioned elements."
+    },
+    {
+      "id": 212,
+      "checkpoint": "4.1.2.a - Disabled state — Option 2 · Native · seen 2× — The screen reader does not announce the disabled state of the…",
+      "expected_results": "The screen reader announces the disabled state of the above-mentioned controls.",
+      "actual_results": "The screen reader does not announce the disabled state of the above-mentioned controls."
     },
     {
       "id": 97,
@@ -605,6 +1056,12 @@ const APP_DATA = {
       "actual_results": "The screen reader announces the button and link role for the above mentioned control and it receives the keyboard focus twice."
     },
     {
+      "id": 201,
+      "checkpoint": "4.1.2.a - Anchor or button nested inside other anchor or button — Option 2 · Web · seen 2× — The above-mentioned interactive element(s) contain nested interactive…",
+      "expected_results": "The above-mentioned interactive element(s) do not contain nested interactive element(s).",
+      "actual_results": "The above-mentioned interactive element(s) contain nested interactive element(s)."
+    },
+    {
       "id": 101,
       "checkpoint": "4.1.2.a - Table sort state is missing",
       "expected_results": "The screen reader announces the ascending or descending sorting for the above-mentioned controls.",
@@ -629,6 +1086,12 @@ const APP_DATA = {
       "actual_results": "The screen reader does not announce the link role for the above-mentioned element."
     },
     {
+      "id": 202,
+      "checkpoint": "4.1.2.b - Role: The element's role is missing or incorrect — Option 2 · Web · seen 2× — The screen reader announces the edit role for the above-mentioned…",
+      "expected_results": "The screen reader does not announce the edit role for the above-mentioned element.",
+      "actual_results": "The screen reader announces the edit role for the above-mentioned element."
+    },
+    {
       "id": 105,
       "checkpoint": "4.1.2.b - Switch: Switch is missing appropriate roles and/or attributes",
       "expected_results": "When the screen reader focus goes to the above mentioned controls, the screen reader must announce as a switch with an appropriate role, a descriptive name, and the necessary states.",
@@ -643,8 +1106,8 @@ const APP_DATA = {
     {
       "id": 107,
       "checkpoint": "4.1.2.b - Tooltip: Tooltip content is not accessible to screen readers",
-      "expected_results": "The screen reader announces the above mentioned tooltip content.",
-      "actual_results": "The screen reader does not announce the above mentioned tooltip content."
+      "expected_results": "The screen reader announces the above-mentioned tooltip content.",
+      "actual_results": "The screen reader does not announce the above-mentioned tooltip content."
     },
     {
       "id": 108,
@@ -665,10 +1128,22 @@ const APP_DATA = {
       "actual_results": "When the screen reader focus goes to the above mentioned control the screen reader does not announce the appropriate role."
     },
     {
+      "id": 194,
+      "checkpoint": "4.1.2.b - Combobox: Combobox is missing appropriate roles and/or attributes — Option 2 · Web · seen 2× — When the screen reader focus goes to the above-mentioned controls,…",
+      "expected_results": "When the screen reader focus goes to the above-mentioned controls, the screen reader must announce the appropriate combo box role, name, and necessary state.",
+      "actual_results": "When the screen reader focus goes to the above-mentioned controls, the screen reader does not announce the appropriate role and names."
+    },
+    {
       "id": 111,
       "checkpoint": "4.1.2.b - Dialog role",
       "expected_results": "When the screen reader focus goes to the above mentioned dialog, the screen reader must announce the appropriate dialog role and descriptive name.",
       "actual_results": "When the screen reader focus goes to the above mentioned dialog, the screen reader does not announce the dialog role."
+    },
+    {
+      "id": 186,
+      "checkpoint": "4.1.2.b - Dialog role — Option 2 · Web · seen 2× — When the user activates the 'Buy' button, the 'End-User License…",
+      "expected_results": "When the screen reader focus goes to the above-mentioned dialog, the screen reader must announce the appropriate dialog role for the modal.",
+      "actual_results": "When the user activates the 'Buy' button, the 'End-User License Agreement' modal appears, but the screen reader does not announce the dialog role even though the dialog role is provided."
     },
     {
       "id": 112,
@@ -685,14 +1160,20 @@ const APP_DATA = {
     {
       "id": 114,
       "checkpoint": "4.1.2.b - Name: The element's name is missing or incorrect",
-      "expected_results": "While navigating through the content using the down arrow keys, the screen reader announces as 'Loading\u2026 progress bar 80%'.",
-      "actual_results": "While navigating through the content using the down arrow keys, the screen reader announces as 'clickable progress bar 80%'. The 'Loading\u2026' text is not getting announced to the user."
+      "expected_results": "While navigating through the content using the down arrow keys, the screen reader announces as 'Loading… progress bar 80%'.",
+      "actual_results": "While navigating through the content using the down arrow keys, the screen reader announces as 'clickable progress bar 80%'. The 'Loading…' text is not getting announced to the user."
     },
     {
       "id": 115,
       "checkpoint": "4.1.2.b - States/Properties: The element has missing or incorrect states or properties",
       "expected_results": "The above field must have a read-only state conveyed to the screen reader users.",
       "actual_results": "The above field is missing read-only state."
+    },
+    {
+      "id": 200,
+      "checkpoint": "4.1.2.b - States/Properties: The element has missing or incorrect states or properties — Option 2 · Web · seen 2× — The screen reader announces the read-only state information…",
+      "expected_results": "The screen reader does not announce any read-only state information incorrectly.",
+      "actual_results": "The screen reader announces the read-only state information incorrectly."
     },
     {
       "id": 116,
@@ -707,10 +1188,112 @@ const APP_DATA = {
       "actual_results": "The progress bar information is conveyed to the users programmatically but the percentage(%) is not announced."
     },
     {
+      "id": 131,
+      "checkpoint": "4.1.2.a - The control is missing a label",
+      "expected_results": "The screen reader announces descriptive names for the above-mentioned controls.",
+      "actual_results": "The screen reader does not announce names for the above-mentioned controls."
+    },
+    {
+      "id": 142,
+      "checkpoint": "4.1.2.a - The control is missing a necessary state",
+      "expected_results": "The screen reader announces the selected state of the above-mentioned controls.",
+      "actual_results": "The screen reader does not announce the selected state of the above-mentioned controls."
+    },
+    {
+      "id": 160,
+      "checkpoint": "4.1.2.a - The control is missing a role",
+      "expected_results": "The screen reader announces the button role for the above-mentioned controls.",
+      "actual_results": "The screen reader announces the role for the above-mentioned controls."
+    },
+    {
+      "id": 182,
+      "checkpoint": "4.1.2.a - Link: Link does not have a role",
+      "expected_results": "When the screen reader focus goes to the above-mentioned control, the screen reader must announce the link role.",
+      "actual_results": "When the screen reader focus goes to the above-mentioned control, the screen reader does not announce the link role."
+    },
+    {
+      "id": 184,
+      "checkpoint": "4.1.2.b - States/Properties: Invalid ARIA attribute",
+      "expected_results": "The above-mentioned control is provided with the correct attribute as 'autocomplete=\"email\".",
+      "actual_results": "The above-mentioned control is provided with an invalid attribute as autocompletetype=\"email.\"."
+    },
+    {
+      "id": 198,
+      "checkpoint": "4.1.2.b - Element contains ARIA attributes not allowed for its role",
+      "expected_results": "The above-mentioned element uses only supported ARIA attributes for its role.",
+      "actual_results": "The above-mentioned element contains an unsupported ARIA attribute, aria-selected=\"false\", for its role."
+    },
+    {
+      "id": 207,
+      "checkpoint": "4.1.2.b - States/Properties: Required ARIA attribute missing",
+      "expected_results": "The screen reader focus moves to the above-mentioned control as the listbox is opened and announced to the screen reader.",
+      "actual_results": "The screen reader does focus but does not move to the above-mentioned controls, as the listbox where the options are available is not associated with the \"menuitem\" button with the \"aria-controls\" attribute."
+    },
+    {
+      "id": 209,
+      "checkpoint": "4.1.2.a - Informative text (static text) is implemented with an interactive role",
+      "expected_results": "The screen reader announces does not announce the button role for the above-mentioned control as there is no button functionality.",
+      "actual_results": "The screen reader announces the button role for the above-mentioned control even though there is no button functionality."
+    },
+    {
+      "id": 210,
+      "checkpoint": "4.1.2.a - The control has an incorrect state",
+      "expected_results": "The screen reader does not announce the 'dimmed' state for the above-mentioned text.",
+      "actual_results": "The screen reader announces the 'dimmed' state for the above-mentioned text which is incorrect."
+    },
+    {
+      "id": 213,
+      "checkpoint": "4.1.2.a - The control has an incorrect role",
+      "expected_results": "The screen reader announces the checkbox role for the above-mentioned controls.",
+      "actual_results": "The screen reader announces the button role instead of checkbox role for the above-mentioned controls."
+    },
+    {
+      "id": 214,
+      "checkpoint": "4.1.2.a - A control looks like a SeekBar but doesn't behave like one",
+      "expected_results": "The screen reader announces the correct role for the above-mentioned controls.",
+      "actual_results": "The screen reader does not announce the role for the above-mentioned controls."
+    },
+    {
+      "id": 215,
+      "checkpoint": "4.1.2.a - Form control is not associated with its visible label",
+      "expected_results": "When the screen reader focus goes to the above-mentioned control, the screen reader must announce the control's accessible name.\n\nExpected screen reader announcement:",
+      "actual_results": "When the screen reader focus goes to the above-mentioned control, the screen reader does not announce the control's accessible name.\n\nCurrent announcement:"
+    },
+    {
+      "id": 132,
+      "checkpoint": "4.1.2.a - The control is missing a label — Option 2 · Native · seen 4× — The screen reader does not announce the descriptive names for the…",
+      "expected_results": "The screen reader announces the descriptive names for the above-mentioned controls.\n\nExpected screen reader announcement:",
+      "actual_results": "The screen reader does not announce the descriptive names for the above-mentioned controls.\n\nCurrent screen reader announcement:"
+    },
+    {
+      "id": 143,
+      "checkpoint": "4.1.2.a - The control is missing a necessary state — Option 2 · Native · seen 2× — When the screen reader focus goes to the above-mentioned selected…",
+      "expected_results": "When the screen reader focus goes to the above-mentioned selected controls, the screen reader must announce the control's selected state.",
+      "actual_results": "When the screen reader focus goes to the above-mentioned selected controls, the screen reader does not announce the selected state."
+    },
+    {
+      "id": 133,
+      "checkpoint": "4.1.2.a - The control is missing a label — Option 3 · Native · seen 2× — The screen reader and does not announce the name for the…",
+      "expected_results": "The screen reader announces the name for the above-mentioned controls.",
+      "actual_results": "The screen reader and does not announce the name for the above-mentioned controls."
+    },
+    {
       "id": 118,
       "checkpoint": "4.1.3 - Status message",
       "expected_results": "The screen reader announces the above-mentioned status message as soon as it appears.",
-      "actual_results": "The screen reader does not announce anything when the loading indicator appears."
+      "actual_results": "The screen reader does not announce anything when the above-mentioned status message appears."
+    },
+    {
+      "id": 149,
+      "checkpoint": "4.1.3 - Status message — Option 2 · Native · seen 2× — The screen reader does not announce the loading status as soon as it…",
+      "expected_results": "The screen reader announces the loading status as soon as it appears.",
+      "actual_results": "The screen reader does not announce the loading status as soon as it appears."
+    },
+    {
+      "id": 150,
+      "checkpoint": "4.1.3 - Status message — Option 3 · Native · seen 2× — The screen reader does not announce the loading message as soon as it…",
+      "expected_results": "The screen reader announces the loading message as soon as it appears on the screen.",
+      "actual_results": "The screen reader does not announce the loading message as soon as it appears on the screen."
     }
   ],
   "AUTOMATION": [

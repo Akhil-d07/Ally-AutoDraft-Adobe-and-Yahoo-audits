@@ -763,3 +763,6 @@ input[type="radio"]:focus-visible {
 .settings-section .manual-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .settings-section button { max-width: 100%; white-space: normal; }
 body, #app { overflow-x: hidden; }
+
+/* Shared sheet box (Settings -> Data) */
+.universal-box { border: 2px solid var(--accent); border-radius: var(--radius); padding: 8px; margin: 8px 0; }
