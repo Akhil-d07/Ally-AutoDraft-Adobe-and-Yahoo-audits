@@ -23,6 +23,8 @@
       state.mode = btn.dataset.mode;
       const sb = document.getElementById("settings-btn");
       if (sb) sb.removeAttribute("aria-current");
+      const hb0 = document.getElementById("help-btn");
+      if (hb0) hb0.removeAttribute("aria-current");
       tabList.forEach((b) => {
         const on = b === btn;
         b.classList.toggle("active", on);
@@ -45,10 +47,34 @@
           b.tabIndex = i === 0 ? 0 : -1;
         });
         settingsBtn.setAttribute("aria-current", "page");
+        const hb1 = document.getElementById("help-btn");
+        if (hb1) hb1.removeAttribute("aria-current");
         els.content.setAttribute("aria-labelledby", "settings-btn");
         render();
       });
     }
+    const helpBtn = document.getElementById("help-btn");
+    let modeBeforeHelp = "DATA";
+    if (helpBtn) {
+      helpBtn.addEventListener("click", () => {
+        if (state.mode !== "HELP") modeBeforeHelp = state.mode;
+        state.mode = "HELP";
+        tabList.forEach((b, i) => {
+          b.classList.remove("active");
+          b.setAttribute("aria-selected", "false");
+          b.tabIndex = i === 0 ? 0 : -1;
+        });
+        if (settingsBtn) settingsBtn.removeAttribute("aria-current");
+        helpBtn.setAttribute("aria-current", "page");
+        els.content.setAttribute("aria-labelledby", "help-btn");
+        render();
+      });
+    }
+    els.leaveHelp = () => {
+      if (modeBeforeHelp === "SETTINGS" && settingsBtn) { settingsBtn.click(); return; }
+      const back = tabList.find((b) => b.dataset.mode === modeBeforeHelp) || tabList[0];
+      activateTab(back, false);
+    };
     els.leaveSettings = () => {
       const back = tabList.find((b) => b.dataset.mode === modeBeforeSettings) || tabList[0];
       activateTab(back, false);
@@ -181,6 +207,7 @@
     else if (state.mode === "CSV_SANITY") renderCsvSanityMode();
     else if (state.mode === "JIRA_STATUS") renderJiraStatusMode();
     else if (state.mode === "SETTINGS") renderSettingsMode();
+    else if (state.mode === "HELP") renderHelpMode();
   }
 
   // ---------- Manual mode (list + lookup) ----------
@@ -5099,6 +5126,93 @@
   }
 
   // ---------- Settings: everything you set once ----------
+  // ---------- Help ----------
+  const HELP_SECTIONS = [
+    { title: "Quick start (4 steps)", open: true, items: [
+      "Open an issue in axe Auditor and keep that tab active.",
+      "Pick the tab you need (Manual Results or Automation Template) and choose the checkpoint / issue.",
+      "Click Get Data to fill the form from the tool.",
+      "On the Summary tab click Get Data + Update to polish the issue, then Clear for the next one."] },
+    { title: "Opening the tool", items: [
+      "Click the extension icon or use the keyboard shortcut.",
+      "Only one copy stays open. Opening it again just brings the existing one to the front.",
+      "Side panel or floating window: change this in Settings."] },
+    { title: "Manual Results tab", items: [
+      "Search or pick a checkpoint to see its ready-made Summary, Actual result and Expected result.",
+      "Some checkpoints have several Options (the most common scenarios). Pick the one that matches your issue.",
+      "Use Get Data to fill the audit form. You can add, edit or delete rows in Settings."] },
+    { title: "Automation Template tab", items: [
+      "Pick the automated issue and click Get Data.",
+      "Paste screenshots with Ctrl+V. Use Add another for more than one.",
+      "Click Log Issue. Screenshots are named after the initial summary.",
+      "Screenshot not attached? Paste again while the tool and the Auditor tab are open."] },
+    { title: "Summary tab (clean-up)", items: [
+      "Get Data + Update reads the issue, fixes it and updates it in one go.",
+      "Get Data only reads it. Clear empties the form for the next issue.",
+      "Screen Name fix: tick the checkbox and the page name is corrected in the details. A small popup tells you what changed.",
+      "Sanity checks list problems. Correct fixes the ones it can, for example a missing colon at the end of the remediation line.",
+      "Severity is checked against the reference sheet.",
+      "Restore previous brings back the text from before the last update."] },
+    { title: "Descriptions", items: [
+      "The Description text is picked from the Descriptions sheet using the issue Summary.",
+      "No match? Write it once and click Save to description sheet. It is used next time.",
+      "Saving never asks for a file or folder."] },
+    { title: "CSV Sanity and JIRA Status", items: [
+      "CSV Sanity: upload an axe Auditor CSV export and read the pass / fail table.",
+      "JIRA Status: upload the status files to compare ticket status."] },
+    { title: "Settings", items: [
+      "Default setup: choose what opens first (or Last used).",
+      "Shared sheet: Upload sheet loads an Excel file with 3 tabs (Manual Results, Automation, Descriptions). Download current sheet saves your data. Link sheet file keeps one file updated automatically (Chrome may ask once per session).",
+      "Match exactly (ticked) makes the upload replace your data. Untick to merge instead.",
+      "Edit data: add, change or delete rows for each tab."] },
+    { title: "Tips and fixes", items: [
+      "Nothing happens? Make sure the axe Auditor issue tab is the active tab in the same window.",
+      "Wrong or old data? Re-upload the shared sheet in Settings.",
+      "Tool seems stuck? Close it and open it again from the icon.",
+      "Everything works with the keyboard: Tab, Enter, arrow keys on the tabs."] }
+  ];
+
+  function renderHelpMode() {
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "copy-btn";
+    back.textContent = "← Back";
+    back.addEventListener("click", () => els.leaveHelp());
+    const top = document.createElement("div");
+    top.className = "controls-row";
+    top.appendChild(back);
+    els.content.appendChild(top);
+
+    const h = document.createElement("h2");
+    h.className = "help-title";
+    h.id = "help-title";
+    h.textContent = "How to use A11y Auto Drafter";
+    els.content.appendChild(h);
+    const intro = document.createElement("p");
+    intro.className = "help-intro";
+    intro.textContent = "Short and simple. Open a topic to read it.";
+    els.content.appendChild(intro);
+
+    HELP_SECTIONS.forEach((s) => {
+      const det = document.createElement("details");
+      det.className = "help-section";
+      if (s.open) det.open = true;
+      const sum = document.createElement("summary");
+      sum.textContent = s.title;
+      det.appendChild(sum);
+      const ul = document.createElement("ul");
+      s.items.forEach((t) => {
+        const li = document.createElement("li");
+        li.textContent = t;
+        ul.appendChild(li);
+      });
+      det.appendChild(ul);
+      els.content.appendChild(det);
+    });
+    h.tabIndex = -1;
+    h.focus();
+  }
+
   function renderSettingsMode() {
     const back = document.createElement("button");
     back.type = "button";

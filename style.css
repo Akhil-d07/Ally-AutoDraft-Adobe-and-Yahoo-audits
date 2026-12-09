@@ -766,3 +766,14 @@ body, #app { overflow-x: hidden; }
 
 /* Shared sheet box (Settings -> Data) */
 .universal-box { border: 2px solid var(--accent); border-radius: var(--radius); padding: 8px; margin: 8px 0; }
+
+/* Help */
+.help-btn { right: auto; left: 0; }
+.app-header h1 { padding-left: calc(var(--target) + 12px); padding-right: calc(var(--target) + 12px); box-sizing: border-box; }
+.help-title { font-size: 16px; margin: 8px 0 2px; }
+.help-intro { margin: 0 0 8px; font-size: 13px; }
+.help-section { border: 1px solid var(--border, #c8c8c8); border-radius: var(--radius); margin: 0 0 6px; padding: 0; background: #fff; }
+.help-section summary { cursor: pointer; font-weight: 600; padding: 8px 10px; min-height: var(--target); display: flex; align-items: center; }
+.help-section summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.help-section ul { margin: 0; padding: 0 12px 10px 28px; overflow-wrap: anywhere; }
+.help-section li { margin: 4px 0; font-size: 13px; line-height: 1.4; }

@@ -19,6 +19,9 @@
 **A11y Auto Drafter** — created by **Akhil**
 GitHub: https://github.com/Akhil-d07/Ally-AutoDraft-Adobe-and-Yahoo-audits
 
+## What's new in 2.8.4
+- **Help button (?)** next to the Settings gear: short, plain-language usage guide (quick start, each tab, descriptions, Settings, tips). Open a topic to read it; Back returns to where you were.
+
 ## What's new in 2.8.3
 
 - **Sheet kept in the extension folder.** Put `a11y-drafter-sheet.xlsx` (tabs *Manual Results*, *Automation*, *Descriptions*) next to `manifest.json`. The tool reads it every time it opens and uses it as its data. Nothing to upload.
