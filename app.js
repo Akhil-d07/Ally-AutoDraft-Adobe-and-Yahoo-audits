@@ -76,7 +76,7 @@
     refreshCounter();
 
     render();
-    Promise.all([loadTableEdits("DATA"), loadTableEdits("AUTOMATION")]).then(() => { if (state.mode === "DATA") render(); }).catch(() => {});
+    Promise.all([loadTableEdits("DATA"), loadTableEdits("AUTOMATION"), loadTableEdits("DESCRIPTIONS")]).then(() => { if (state.mode === "DATA") render(); }).catch(() => {});
     storageGet("defaultSetup").then(async (d) => {
       if (d && d.device && d.project) {
         await storageSet("deviceTypeSelection", d.device);
@@ -103,6 +103,71 @@
     return "";
   }
 
+  // Replaces the value under "Screen Name:" in Details with `name`. Returns { text, changed, old }.
+  function replaceScreenNameInDetails(text, name) {
+    const lines = String(text || "").split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].trim().toLowerCase() === "screen name:") {
+        for (let j = i + 1; j < lines.length; j++) {
+          if (lines[j].trim()) {
+            const old = lines[j].trim();
+            if (old === name) return { text: String(text || ""), changed: false, old };
+            const indent = lines[j].match(/^\s*/)[0];
+            lines[j] = indent + name;
+            return { text: lines.join("\n"), changed: true, old };
+          }
+        }
+      }
+    }
+    return { text: String(text || ""), changed: false, old: "" };
+  }
+
+  // Small in-tool popup (not a browser alert). Closes on a button or Escape.
+  // buttons: [{ label, onClick }]; the first button is focused.
+  let activePopup = null;
+  function showToolPopup({ title, message, buttons }) {
+    if (activePopup) activePopup.close();
+    const box = document.createElement("div");
+    box.className = "tool-popup";
+    box.setAttribute("role", "alertdialog");
+    box.setAttribute("aria-label", title);
+    const h = document.createElement("div");
+    h.className = "tool-popup-title";
+    h.textContent = title;
+    const m = document.createElement("div");
+    m.className = "tool-popup-text";
+    m.textContent = message;
+    const row = document.createElement("div");
+    row.className = "controls-row";
+    const previouslyFocused = document.activeElement;
+    const close = () => {
+      document.removeEventListener("keydown", onKey, true);
+      box.remove();
+      activePopup = null;
+      if (previouslyFocused && previouslyFocused.focus) previouslyFocused.focus();
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); close(); }
+    };
+    (buttons || [{ label: "OK" }]).forEach((b, i) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = i === 0 ? "action-btn" : "copy-btn";
+      btn.textContent = b.label;
+      btn.addEventListener("click", () => { close(); if (b.onClick) b.onClick(); });
+      row.appendChild(btn);
+    });
+    box.appendChild(h);
+    box.appendChild(m);
+    box.appendChild(row);
+    document.body.appendChild(box);
+    document.addEventListener("keydown", onKey, true);
+    const first = row.querySelector("button");
+    if (first) first.focus();
+    activePopup = { close };
+    return activePopup;
+  }
+
   function render() {
     backupListeners.length = 0; // Restore buttons from the previous render are gone
     els.content.innerHTML = "";
@@ -115,40 +180,6 @@
   }
 
   // ---------- Manual mode (list + lookup) ----------
-
-  // Percentage of words in `standard` that also appear in `text` (loose, case-insensitive).
-  function wordMatchPercent(text, standard) {
-    const norm = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length > 2);
-    const a = new Set(norm(text));
-    const b = norm(standard);
-    if (!b.length) return 0;
-    return Math.round((b.filter((w) => a.has(w)).length / b.length) * 100);
-  }
-
-  // Best Manual Results entries for the checkpoint shown on the page (SC code first, then title words).
-  function rankManualMatches(checkpointText, summaryText, rows) {
-    const codes = (t) => (String(t || "").match(/\d+\.\d+\.\d+(?:\.[a-z])?/gi) || []).map((c) => c.toLowerCase());
-    const base = (c) => c.replace(/\.[a-z]$/, "");
-    const words = (t) => new Set(String(t || "").toLowerCase().replace(/^\s*[\d.a-z/]+\s*-\s*/, "").replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length > 3));
-    const cpCodes = codes(checkpointText);
-    const cpWords = words(checkpointText);
-    const sumWords = words(summaryText);
-    if (!cpCodes.length && !cpWords.size && !sumWords.size) return [];
-    const scored = (rows || []).map((row) => {
-      const rc = codes(row.checkpoint);
-      let score = 0;
-      cpCodes.forEach((c) => {
-        if (rc.indexOf(c) !== -1) score += 10;
-        else if (rc.map(base).indexOf(base(c)) !== -1) score += 4;
-      });
-      const rw = words(row.checkpoint);
-      let overlap = 0;
-      rw.forEach((w) => { if (cpWords.has(w)) overlap += 1; if (sumWords.has(w)) overlap += 1.5; });
-      score += Math.min(overlap, 8);
-      return { row, score };
-    });
-    return scored.filter((x) => x.score >= 4).sort((a, b) => b.score - a.score).slice(0, 8);
-  }
 
   // ---------- Editable data: Manual Results + Automation issues ----------
   //
@@ -183,6 +214,17 @@
       ],
       aliases: { title: "automation_title", modified: "modified_alternative", modifiedtitle: "modified_alternative", expected: "expected_results", expectedresult: "expected_results", actual: "actual_results", actualresult: "actual_results", recommendation: "recommendation_to_fix", remediation: "recommendation_to_fix" },
     },
+  };
+  DATA_TABLES.DESCRIPTIONS = {
+    key: "summary",
+    storageKey: "descriptionDataEdits",
+    title: "Descriptions",
+    exportName: "descriptions.xlsx",
+    fields: [
+      { key: "summary", label: "Summary (the initial summary on the page)" },
+      { key: "description", label: "Description", multiline: true },
+    ],
+    aliases: { initialsummary: "summary", title: "summary" },
   };
   const tableState = {};
   function tstate(name) {
@@ -477,7 +519,7 @@
     addBtn.addEventListener("click", () => openForm(null));
 
     const tools = document.createElement("details");
-    tools.className = "grammar-words";
+    tools.className = "mini-details";
     const tsum = document.createElement("summary");
     tsum.textContent = "Import / export / reset";
     tools.appendChild(tsum);
@@ -810,6 +852,101 @@
   // values back in. Must be fully self-contained — no references to outer-scope
   // variables. Uses the native property setter (bypassing React's overridden
   // setter) so frameworks that track input via onChange actually notice the change.
+  // Injected into the auditor page: attaches screenshots one at a time and sets each new
+  // thumbnail's Name field. Self-contained (it runs in the page, not in the popup).
+  // files: [{ name, type, dataUrl }]; nameValue: exact text for every Name field.
+  // Tries, per file: a file <input> on the page -> clicking the Upload button while capturing the
+  // input the page creates -> a drop on the Attachments area.
+  async function pageUploader(files, nameValue, S) {
+    const H = window.__A11Y_DRAFTER__;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const group = (H && H.attachments && H.attachments(S, false)) || document;
+    const nameInputs = () => Array.prototype.slice.call(document.querySelectorAll("input.filename"));
+    const setNative = (el, v) => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      setter.call(el, v);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      el.dispatchEvent(new Event("blur", { bubbles: true }));
+    };
+    const give = (input, file) => {
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      input.files = dt.files;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    async function waitCount(n, ms) {
+      const end = Date.now() + ms;
+      while (Date.now() < end) {
+        if (nameInputs().length >= n) return true;
+        await sleep(150);
+      }
+      return nameInputs().length >= n;
+    }
+    function triggerButton() {
+      const ok = (c) => /upload|attach|add|browse/i.test((c.getAttribute("aria-label") || "") + " " + (c.textContent || ""))
+        && !/delete|remove/i.test((c.getAttribute("aria-label") || "") + " " + (c.className || ""));
+      // Real buttons/links first; a plain "Attachments" <label> is only a heading.
+      const real = Array.prototype.slice.call(group.querySelectorAll("button, [role=button], a")).find(ok);
+      if (real) return real;
+      return Array.prototype.slice.call(group.querySelectorAll("label[for]")).find(ok) || null;
+    }
+    async function viaHook(file) {
+      const proto = HTMLInputElement.prototype;
+      const orig = proto.click;
+      let captured = null;
+      proto.click = function () {
+        if (this.type === "file") { captured = this; return; }
+        return orig.apply(this, arguments);
+      };
+      try {
+        const btn = triggerButton();
+        if (!btn) return false;
+        btn.click();
+        for (let i = 0; i < 10 && !captured; i++) await sleep(150);
+        if (!captured) return false;
+        give(captured, file);
+        return true;
+      } finally {
+        proto.click = orig;
+      }
+    }
+    function viaDrop(file) {
+      const target = group.querySelector(".screenshot-cage") || group;
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      ["dragenter", "dragover", "drop"].forEach((t) => target.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt })));
+      return true;
+    }
+
+    const before = nameInputs();
+    const methods = [];
+    let sent = 0;
+    for (const f of files) {
+      const blob = await (await fetch(f.dataUrl)).blob();
+      const file = new File([blob], f.name, { type: f.type || blob.type || "image/png" });
+      const target = nameInputs().length + 1;
+      let method = "";
+      const input = group.querySelector('input[type="file"]') || document.querySelector('input[type="file"]');
+      if (input) { give(input, file); method = "file input"; }
+      else if (await viaHook(file)) method = "upload button";
+      else { viaDrop(file); method = "drop"; }
+      const arrived = await waitCount(target, 8000);
+      if (!arrived && method !== "drop") {
+        // The first route didn't produce a thumbnail: try a drop once.
+        viaDrop(file);
+        method += " + drop";
+        await waitCount(target, 5000);
+      }
+      methods.push(method);
+      if (nameInputs().length >= target) sent++;
+    }
+    const fresh = nameInputs().filter((el) => before.indexOf(el) === -1);
+    fresh.forEach((el) => setNative(el, nameValue));
+    return { requested: files.length, attached: sent, named: fresh.length, methods };
+  }
+
   function pageWriter(summaryText, detailsText, S) {
     const H = window.__A11Y_DRAFTER__;
     return {
@@ -1428,112 +1565,6 @@
     return normalizeNativeSectionSpacing(t);
   }
 
-  // ---- Word match (Description vs Summary) ----
-
-  const MATCH_STOP_WORDS = new Set([
-    "a", "an", "the", "and", "or", "of", "to", "in", "on", "for", "with", "is", "are", "was", "were",
-    "be", "as", "at", "by", "it", "its", "this", "that", "these", "those", "from",
-  ]);
-
-  function normalizeMatchWord(w) {
-    return String(w || "")
-      .toLowerCase()
-      .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
-  }
-
-  // Unique content words (stop words dropped unless that would leave nothing).
-  function contentWords(text) {
-    const all = String(text || "").split(/\s+/).map(normalizeMatchWord).filter(Boolean);
-    const filtered = all.filter((w) => !MATCH_STOP_WORDS.has(w));
-    return Array.from(new Set(filtered.length ? filtered : all));
-  }
-
-  // Dice coefficient over unique content words, as a whole percentage:
-  // 2 x shared / (words in A + words in B).
-  function wordMatchPercent(a, b) {
-    const A = contentWords(a);
-    const B = new Set(contentWords(b));
-    if (!A.length || !B.size) return 0;
-    let shared = 0;
-    A.forEach((w) => {
-      if (B.has(w)) shared++;
-    });
-    return Math.round(((2 * shared) / (A.length + B.size)) * 100);
-  }
-
-  // ---- Free, offline rule-based rewriter ----
-  //
-  // Swaps common accessibility-report phrasing for equivalent wording. Each
-  // rule has a few alternatives; `variant` rotates through them so clicking
-  // "Suggest rewrite" again gives a different wording. Replacements are parked
-  // in placeholders so one rule can never re-rewrite another rule's output.
-  const REWRITE_RULES = [
-    [/\bshould not\b/gi, ["must not"]],
-    [/\bshould be\b/gi, ["needs to be", "must be"]],
-    [/\bshould\b/gi, ["needs to", "must"]],
-    [/\bdoes not have\b/gi, ["lacks", "is missing"]],
-    [/\bdo not have\b/gi, ["lack", "are missing"]],
-    [/\bdoes not(?=\s+[a-z])/gi, ["fails to", "is unable to"]],
-    [/\bdo not(?=\s+[a-z])/gi, ["fail to", "are unable to"]],
-    [/\bis not accessible\b/gi, ["is inaccessible"]],
-    [/\bare not accessible\b/gi, ["are inaccessible"]],
-    [/\bappears to\b/gi, ["seems to"]],
-    [/\bappears\b/gi, ["looks", "is displayed"]],
-    [/\bfunctions like\b/gi, ["acts like", "behaves like"]],
-    [/\bfunctions as\b/gi, ["acts as", "serves as"]],
-    [/\bmarked up\b/gi, ["coded", "tagged"]],
-    [/\bannounces\b/gi, ["reads out"]],
-    [/\bannouncing\b/gi, ["reading out"]],
-    [/\bannounced\b/gi, ["read out"]],
-    [/\bannounce\b/gi, ["read out"]],
-    [/\bconveys\b/gi, ["communicates"]],
-    [/\bconveyed\b/gi, ["communicated"]],
-    [/\bconvey\b/gi, ["communicate"]],
-    [/\bprovides\b/gi, ["offers"]],
-    [/\bprovided\b/gi, ["offered"]],
-    [/\bprovide\b/gi, ["offer"]],
-    [/\binsufficient\b/gi, ["inadequate"]],
-    [/\bincorrectly\b/gi, ["improperly"]],
-    [/\bincorrect\b/gi, ["improper", "wrong"]],
-    [/\bproperly\b/gi, ["correctly"]],
-    [/\busers\b/gi, ["people", "individuals"]],
-    [/\bbut\b/gi, ["yet"]],
-  ];
-
-  function matchCase(original, replacement) {
-    return /^[A-Z]/.test(original) ? replacement.charAt(0).toUpperCase() + replacement.slice(1) : replacement;
-  }
-
-  // Returns the rewritten sentence, or the (whitespace-normalised) original
-  // when no rule applied — the caller treats "unchanged" as "no suggestion".
-  function ruleBasedRewrite(text, variant) {
-    const src = String(text || "").replace(/\s+/g, " ").trim();
-    if (!src) return "";
-    const slots = [];
-    let out = src;
-    REWRITE_RULES.forEach(([re, options]) => {
-      out = out.replace(re, (m) => {
-        slots.push(matchCase(m, options[(variant || 0) % options.length]));
-        return `\u0001${slots.length - 1}\u0002`;
-      });
-    });
-    if (!slots.length) return src;
-    out = out.replace(/\u0001(\d+)\u0002/g, (_, i) => slots[Number(i)]);
-
-    // Fix "a"/"an" in front of words this rewriter introduced.
-    Array.from(new Set(slots.map((s) => s.split(" ")[0].toLowerCase()))).forEach((w) => {
-      const article = /^[aeiou]/.test(w) ? "an" : "a";
-      out = out.replace(new RegExp(`\\b(a|an)(\\s+)(${w})\\b`, "gi"), (m, art, sp, word) => {
-        const fixed = /^[A-Z]/.test(art) ? article.charAt(0).toUpperCase() + article.slice(1) : article;
-        return `${fixed}${sp}${word}`;
-      });
-    });
-
-    out = out.replace(/\s+/g, " ").trim();
-    out = out.charAt(0).toUpperCase() + out.slice(1);
-    if (!/[.!?]$/.test(out)) out += ".";
-    return out;
-  }
   // ==== NATIVE HELPERS END ====
 
   // ==== DESCRIPTION PANEL START ====
@@ -1542,11 +1573,8 @@
   // issue Details. One reusable panel, used by the Summary Update tab (every
   // Device Type) and the Automation Template tab.
   //
-  // Source text is the issue form's own desc-text. It is compared (word match)
-  // with the Summary title: under DESC_AUTOFILL_BELOW % it is filled in as-is,
-  // otherwise the user is asked to reword it (rule-based suggestion or manual).
-
-  const DESC_AUTOFILL_BELOW = 25;
+  // The text comes from the fixed Description sheet (Settings -> Data ->
+  // Descriptions): the row whose Summary equals the issue's initial Summary.
 
   // Description on top of an existing Details text (replacing any Description
   // already there). Spacing elsewhere is left exactly as it was.
@@ -1556,45 +1584,39 @@
     return `Description:\n${d}\n\n${stripDescriptionSection(text).replace(/^\s+/, "")}`;
   }
 
-  // Matched words get a <mark> (bold + underline in CSS, so it doesn't rely on color alone).
-  function renderCompareText(container, text, otherText) {
-    container.innerHTML = "";
-    if (!text) {
-      container.textContent = "(empty)";
-      return;
-    }
-    const other = new Set(contentWords(otherText));
-    String(text)
-      .split(/(\s+)/)
-      .forEach((part) => {
-        if (!part) return;
-        const norm = normalizeMatchWord(part);
-        if (part.trim() && norm && other.has(norm) && !MATCH_STOP_WORDS.has(norm)) {
-          const mark = document.createElement("mark");
-          mark.className = "match-word";
-          mark.textContent = part;
-          container.appendChild(mark);
-        } else {
-          container.appendChild(document.createTextNode(part));
-        }
-      });
+  // Summaries are compared ignoring case, punctuation and extra spaces.
+  function normalizeSummaryKey(t) {
+    return String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   }
 
-  // getTitle(): the Summary title to compare against.
-  // onChange(): called whenever the Description text / checkbox changes
-  //             (the Automation tab uses it to keep its output preview in sync).
-  // Returned API: { el, load, reset, isEnabled, getText, useStorageKey, syncOutput }.
+  // The sheet row for an initial Summary (several spellings can be tried, e.g. the
+  // raw page Summary, then the same text with the "[Accessibility] - ..." wrapping removed).
+  // Returns { row, filled } where `row` is null when the Summary isn't in the sheet.
+  function findDescriptionRow(candidates) {
+    const rows = (typeof APP_DATA !== "undefined" && APP_DATA.DESCRIPTIONS) || [];
+    let blank = null;
+    for (const c of candidates) {
+      const n = normalizeSummaryKey(c);
+      if (!n) continue;
+      const row = rows.find((r) => normalizeSummaryKey(r.summary) === n);
+      if (row && String(row.description || "").trim()) return { row, filled: true };
+      if (row && !blank) blank = row;
+    }
+    return { row: blank, filled: false };
+  }
+
+  // getTitle(): kept for callers; onChange(): called whenever the Description text / checkbox changes
+  // (the Automation tab uses it to keep its output preview in sync).
+  // Returned API: { el, load, reset, isEnabled, getText, setText, useStorageKey, syncOutput }.
   function buildDescriptionPanel({ getTitle, onChange }) {
     let enabled = false;
     let storageKey = null;
-    let source = null; // { pageDesc, existing }
-    let original = ""; // existing Description in Details, else the page's desc-text
-    let rewriteCount = 0; // rotates the rule-based wording on each Suggest rewrite
+    let source = null; // { key: [initial summaries to look up], existing }
     let lastAuto = ""; // last auto-filled value (so a repeat Get Data won't overwrite the user's edits)
+    let matchedText = null; // sheet text for the current issue (null = no filled row)
     const notify = () => {
       if (onChange) onChange();
     };
-    const title = () => String(getTitle() || "");
 
     const el = document.createElement("div");
     el.className = "errors-section";
@@ -1604,7 +1626,7 @@
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     toggle.appendChild(checkbox);
-    toggle.appendChild(document.createTextNode("Add a Description (optional)"));
+    toggle.appendChild(document.createTextNode("Add a Description"));
     el.appendChild(toggle);
 
     const body = document.createElement("div");
@@ -1617,109 +1639,59 @@
     status.setAttribute("role", "status");
     body.appendChild(status);
 
-    const matchLine = document.createElement("div");
-    matchLine.className = "count-badge";
-    matchLine.setAttribute("role", "status");
-    body.appendChild(matchLine);
-
-    const compare = document.createElement("details");
-    compare.className = "desc-compare";
-    const compareSummary = document.createElement("summary");
-    compareSummary.textContent = "Compare with the Summary";
-    const pageLabel = document.createElement("div");
-    pageLabel.className = "compare-label";
-    const pageView = document.createElement("div");
-    pageView.className = "compare-text";
-    const sumLabel = document.createElement("div");
-    sumLabel.className = "compare-label";
-    sumLabel.textContent = "Summary (title)";
-    const sumView = document.createElement("div");
-    sumView.className = "compare-text";
-    [compareSummary, pageLabel, pageView, sumLabel, sumView].forEach((n) => compare.appendChild(n));
-    body.appendChild(compare);
-
     const block = buildFieldBlock("Description (goes above Environment)", "");
     block.style.marginTop = "6px";
     const textarea = block.querySelector("textarea");
     textarea.setAttribute("aria-label", "Description (goes above Environment)");
     body.appendChild(block);
 
-    const actions = document.createElement("div");
-    actions.className = "native-actions";
-    const suggestBtn = document.createElement("button");
-    suggestBtn.className = "action-btn";
-    suggestBtn.type = "button";
-    suggestBtn.textContent = "Suggest rewrite";
-    const revertBtn = document.createElement("button");
-    revertBtn.className = "copy-btn";
-    revertBtn.type = "button";
-    revertBtn.textContent = "Revert to original";
-    actions.appendChild(suggestBtn);
-    actions.appendChild(revertBtn);
-    body.appendChild(actions);
+    // Adds the typed text to the sheet under this issue's initial Summary.
+    const saveBtn = document.createElement("button");
+    saveBtn.className = "copy-btn";
+    saveBtn.type = "button";
+    saveBtn.textContent = "Save to description sheet";
+    saveBtn.style.display = "none";
+    body.appendChild(saveBtn);
 
     function applyEnabledUi() {
       checkbox.checked = enabled;
       body.style.display = enabled ? "" : "none";
     }
 
-    // One line: "<page text> vs Summary: NN% (...) · Your Description vs Summary: NN% (...)"
-    function renderMatch() {
-      matchLine.innerHTML = "";
-      const t = title();
-      const parts = [];
-      if (original && t) parts.push([source && source.existing ? "Existing Description" : "Page text", wordMatchPercent(original, t)]);
-      const own = textarea.value.trim();
-      if (own && t) parts.push(["Your Description", wordMatchPercent(own, t)]);
-      parts.forEach(([label, pct], i) => {
-        const high = pct >= DESC_AUTOFILL_BELOW;
-        if (i) matchLine.appendChild(document.createTextNode(" \u00B7 "));
-        matchLine.appendChild(document.createTextNode(`${label} vs Summary: `));
-        const value = document.createElement("span");
-        value.className = high ? "match-high" : "match-low";
-        value.textContent = `${pct}%`;
-        matchLine.appendChild(value);
-        matchLine.appendChild(document.createTextNode(high ? " (too similar)" : " (different enough)"));
-      });
+    function refreshSaveBtn() {
+      const text = textarea.value.trim();
+      const key = source && source.key && source.key[0];
+      saveBtn.style.display = key && text && text !== matchedText ? "" : "none";
     }
 
     function render() {
       if (!source) return;
-      const t = title();
-      const existing = source.existing || "";
-      original = existing || source.pageDesc || "";
-      rewriteCount = 0;
-
-      pageLabel.textContent = existing ? "Description already in Details" : "Page description (desc-text)";
-      renderCompareText(pageView, original, t);
-      renderCompareText(sumView, t, original);
-
+      const found = findDescriptionRow(source.key || []);
       const keepUser = !!textarea.value.trim() && textarea.value !== lastAuto;
-
-      if (!original) {
-        if (!keepUser) textarea.value = "";
+      matchedText = found.filled ? String(found.row.description).trim() : null;
+      if (found.filled) {
+        if (!keepUser) {
+          textarea.value = matchedText;
+          lastAuto = matchedText;
+        }
+        // A matching row means the Description is wanted: tick the box for this issue.
+        enabled = true;
+        applyEnabledUi();
+        setStatus(status, "Filled in from the description sheet.", false);
+      } else {
+        if (!keepUser) {
+          textarea.value = source.existing || "";
+          lastAuto = textarea.value;
+        }
         setStatus(
           status,
-          "Couldn't read the page description (desc-text) and Details has no Description \u2014 type it in your own words.",
+          found.row
+            ? "This Summary is in the description sheet but its Description is blank — type it here and save it, or fill it in Settings."
+            : "No row for this Summary in the description sheet — type the Description here and save it, or add it in Settings.",
           true
         );
-      } else {
-        const pct = wordMatchPercent(original, t);
-        if (pct < DESC_AUTOFILL_BELOW) {
-          if (!keepUser) {
-            textarea.value = original;
-            lastAuto = original;
-          }
-          setStatus(status, `Under ${DESC_AUTOFILL_BELOW}% match \u2014 filled in automatically. Edit it if you want different wording.`, false);
-        } else {
-          if (!keepUser) {
-            textarea.value = existing;
-            lastAuto = existing;
-          }
-          setStatus(status, "Too close to the Summary \u2014 click Suggest rewrite, or write it in your own words.", true);
-        }
       }
-      renderMatch();
+      refreshSaveBtn();
       notify();
     }
 
@@ -1727,41 +1699,31 @@
       enabled = checkbox.checked;
       if (storageKey) storageSet(storageKey, { enabled });
       applyEnabledUi();
-      if (enabled && source && !textarea.value.trim()) render();
-      else notify();
+      notify();
     });
 
     textarea.addEventListener("input", () => {
-      renderMatch();
+      refreshSaveBtn();
       notify();
     });
 
-    suggestBtn.addEventListener("click", () => {
-      if (!original) {
-        setStatus(status, "Nothing to rewrite yet \u2014 click Get Data, or type the Description yourself.", true);
-        return;
+    saveBtn.addEventListener("click", async () => {
+      const key = source && source.key && source.key.find((k) => String(k || "").trim());
+      const text = textarea.value.trim();
+      if (!key || !text) return;
+      try {
+        const m = mergeTableRows("DESCRIPTIONS", [{ summary: String(key).trim(), description: text }]);
+        await saveTableEdits("DESCRIPTIONS", m.edits);
+        matchedText = text;
+        lastAuto = text;
+        refreshSaveBtn();
+        setStatus(status, "Saved to the description sheet — it will be filled in automatically next time.", false);
+      } catch (err) {
+        setStatus(status, "Couldn't save: " + err.message, true);
       }
-      const suggestion = ruleBasedRewrite(original, rewriteCount);
-      rewriteCount += 1;
-      if (suggestion.replace(/[.!?]$/, "") === original.replace(/\s+/g, " ").trim().replace(/[.!?]$/, "")) {
-        setStatus(status, "No rewrite rule matched this sentence \u2014 please write it in your own words.", true);
-        return;
-      }
-      textarea.value = suggestion;
-      renderMatch();
-      setStatus(status, "Rule-based suggestion added \u2014 read it, edit if needed, or click Suggest rewrite again for another wording.", false);
-      notify();
     });
 
-    revertBtn.addEventListener("click", () => {
-      if (!original) return;
-      textarea.value = original;
-      renderMatch();
-      setStatus(status, "Reverted to the original text.", false);
-      notify();
-    });
-
-    setStatus(status, "Click Get Data to compare the page description with the Summary.", false);
+    setStatus(status, "Click Get Data to look up the Description.", false);
 
     return {
       el,
@@ -1770,7 +1732,7 @@
       getText: () => textarea.value.trim(),
       setText(v) {
         textarea.value = String(v || "");
-        renderMatch();
+        refreshSaveBtn();
         notify();
       },
       load(src) {
@@ -1779,14 +1741,11 @@
       },
       reset() {
         source = null;
-        original = "";
-        rewriteCount = 0;
         lastAuto = "";
+        matchedText = null;
         textarea.value = "";
-        pageView.innerHTML = "";
-        sumView.innerHTML = "";
-        matchLine.innerHTML = "";
-        setStatus(status, "Click Get Data to compare the page description with the Summary.", false);
+        saveBtn.style.display = "none";
+        setStatus(status, "Click Get Data to look up the Description.", false);
       },
       // Loads (or defaults) the checkbox state saved under `key`.
       async useStorageKey(key, defaultEnabled) {
@@ -1798,6 +1757,7 @@
       },
     };
   }
+
   // ==== DESCRIPTION PANEL END ====
 
   // Auto-fix applied on Update/Log Issue: within the Steps to Reproduce
@@ -1914,24 +1874,31 @@
   // / "Reference Link:" when either is present (falls back to "Screen Name:"
   // for reports that don't have a Resource/Reference Link section at all).
   function locateRemediationSection(text) {
-    return locateSection(text, /remediation recommendation:/i, [
-      /\n\s*(resource link|reference link):/i,
-      /\n\s*screen name:/i,
+    return locateSection(text, /remediation\s+recommendation\s*[:\uFF1A\uFE55]/i, [
+      /\r?\n\s*(resource\s+link|reference\s+link)s?\s*[:\uFF1A\uFE55]/i,
+      /\r?\n\s*screen\s+name\s*[:\uFF1A\uFE55]/i,
     ]);
   }
 
+  // True when a line ends in a colon (ASCII, full-width or small colon), ignoring any
+  // trailing whitespace, NBSP, zero-width characters, or a stray "\r".
+  function lineEndsWithColon(line) {
+    const t = String(line || "").replace(/[\s\u00A0\u200B-\u200D\u2060\uFEFF]+$/, "");
+    return t.length > 0 && /[:\uFF1A\uFE55\u0589\u05C3\u2236]$/.test(t);
+  }
+
   // Flags any line within Remediation Recommendation that ends with ":" and
-  // has nothing else on that same line (e.g. "...appropriate ARIA roles,
-  // states, and properties:") — a dangling colon usually means a value was
-  // left unfinished. Checked per-line, not just the section's last line,
-  // since an earlier line can be broken even if later lines have real content.
+  // has nothing else after it. Checked per-line (also the header line itself,
+  // "Remediation Recommendation:" followed by text on the same line is fine,
+  // but a trailing colon on that text is flagged), since an earlier line can be
+  // broken even if later lines have real content. Missing section end (no
+  // Resource/Screen Name line) is handled: the section runs to the end of text.
   function checkRemediationTrailingColon(text) {
     const loc = locateRemediationSection(text);
     if (!loc) return { ok: true, sectionFound: false, badLines: [] };
     const badLines = [];
-    loc.content.split("\n").forEach((line) => {
-      const trimmed = line.replace(/\s+$/, "");
-      if (trimmed && trimmed.endsWith(":")) badLines.push(trimmed);
+    loc.content.split(/\r?\n/).forEach((line) => {
+      if (lineEndsWithColon(line)) badLines.push(line.replace(/[\s\u00A0\u200B-\u200D\u2060\uFEFF]+$/, ""));
     });
     return { ok: badLines.length === 0, sectionFound: true, badLines };
   }
@@ -1943,8 +1910,10 @@
     const fixedContent = loc.content
       .split("\n")
       .map((line) => {
-        const trimmed = line.replace(/\s+$/, "");
-        return trimmed && trimmed.endsWith(":") ? trimmed + "-" : line;
+        if (!lineEndsWithColon(line)) return line;
+        const cr = /\r$/.test(line) ? "\r" : "";
+        const trimmed = line.replace(/[\s\u00A0\u200B-\u200D\u2060\uFEFF]+$/, "");
+        return trimmed.replace(/[\uFF1A\uFE55\u0589\u05C3\u2236]$/, ":") + "-" + cr;
       })
       .join("\n");
     return fullText.slice(0, loc.sectionStart) + fixedContent + fullText.slice(loc.sectionEnd);
@@ -2398,7 +2367,7 @@
   }
 
   function extractSeverityLabelToken(detailsText) {
-    const m = String(detailsText || "").match(/severity[123]_accessibility/i);
+    const m = String(detailsText || "").match(/severity[1-4]_accessibility/i);
     return m ? m[0] : null;
   }
 
@@ -2538,7 +2507,7 @@
         ok: false,
         detail: `Severity label "${severityToken}" should be capitalized like "Severity1_Accessibility".`,
         suggestedText: corrected,
-        fix: { target: "details", apply: (text) => text.replace(/severity[123]_accessibility/i, corrected) },
+        fix: { target: "details", apply: (text) => text.replace(/severity[1-4]_accessibility/i, corrected) },
       };
     }
     return { ok: true, detail: "" };
@@ -2562,7 +2531,7 @@
   // label and treating Impact as secondary.
   function checkSeverityImpactConsistency(detailsText, impactText) {
     const token = extractSeverityLabelToken(detailsText);
-    const actualSeverityNum = token ? Number(token.match(/[123]/)[0]) : null;
+    const actualSeverityNum = token ? Number(token.match(/[1-4]/)[0]) : null;
 
     if (!actualSeverityNum) {
       // No fix offered — where to insert a brand-new Labels line is
@@ -2592,10 +2561,34 @@
         ok: false,
         detail: `Impact "${impactText}" requires Severity${expectedSeverityNum}_Accessibility, but Details has Severity${actualSeverityNum}_Accessibility.`,
         suggestedText: corrected,
-        fix: { target: "details", apply: (text) => text.replace(/severity[123]_accessibility/i, corrected) },
+        fix: { target: "details", apply: (text) => text.replace(/severity[1-4]_accessibility/i, corrected) },
       };
     }
     return { ok: true, detail: "" };
+  }
+
+  // Severity is checked against the reference sheet (Type "Severity", Key = Impact,
+  // Label = SeverityN_Accessibility) so the sheet is the source of truth for every
+  // checkpoint, including Resize / Reflow (1.4.4, 1.4.10, 1.4.12). Falls back to the
+  // built-in mapping when the sheet has no row for the Impact.
+  async function checkSeverityAgainstSheet(detailsText, impactText) {
+    let row = null;
+    try {
+      const byType = await loadReferenceData();
+      if (byType) row = lookupByKey(byType, "Severity", impactText);
+    } catch (e) { row = null; }
+    const m = row && String(row.label || "").match(/severity([1-4])_accessibility/i);
+    if (!m) return checkSeverityImpactConsistency(detailsText, impactText);
+    const token = extractSeverityLabelToken(detailsText);
+    if (!token) return { ok: false, detail: "SeverityN_Accessibility label is missing from Labels \u2014 required for every issue." };
+    const expected = `Severity${m[1]}_Accessibility`;
+    if (token.toLowerCase() === expected.toLowerCase()) return { ok: true, detail: "" };
+    return {
+      ok: false,
+      detail: `Severity error: reference sheet says Impact "${impactText}" = ${expected}, but Details has ${token}. It will be changed to ${expected}.`,
+      suggestedText: expected,
+      fix: { target: "details", apply: (text) => text.replace(/severity[1-4]_accessibility/i, expected) },
+    };
   }
 
   // Rebuilds a corrected Summary using the current title text (unwrapped if
@@ -2775,7 +2768,7 @@
         fix: labelsWcagCheck.fix,
       });
 
-      const severityCheck = checkSeverityImpactConsistency(detailsText, severityText);
+      const severityCheck = await checkSeverityAgainstSheet(detailsText, severityText);
       results.push({
         name: "Labels: Severity vs Impact",
         ok: severityCheck.ok,
@@ -3870,8 +3863,9 @@
     function loadDescriptionFromPage() {
       if (!lastExtracted) return;
       const loc = locateDescriptionSection(lastExtracted.details);
+      const initialSummary = originalSummary || lastExtracted.summary || "";
       descPanel.load({
-        pageDesc: String(lastExtracted.descText || "").replace(/\s+/g, " ").trim(),
+        key: [initialSummary, unwrapIfAlreadyWrapped(initialSummary, null, summaryProject)],
         existing: loc ? loc.content : "",
       });
     }
@@ -4028,12 +4022,12 @@
     const actionRow = document.createElement("div");
     actionRow.className = "controls-row";
     const getDataBtn = document.createElement("button");
-    getDataBtn.className = "action-btn";
+    getDataBtn.className = "copy-btn";
     getDataBtn.type = "button";
     getDataBtn.textContent = "Get Data";
 
     const clearBtn = document.createElement("button");
-    clearBtn.className = "action-btn";
+    clearBtn.className = "copy-btn";
     clearBtn.type = "button";
     clearBtn.textContent = "Clear";
 
@@ -4043,8 +4037,9 @@
     fixBtn.textContent = "Get Data + Update";
     fixBtn.title = "Reads the page, then writes the corrected Summary and Details, then runs Sanity";
 
-    actionRow.appendChild(getDataBtn);
+    // One main button (blue); the two small ones are for the step-by-step route.
     actionRow.appendChild(fixBtn);
+    actionRow.appendChild(getDataBtn);
     actionRow.appendChild(clearBtn);
     els.content.appendChild(actionRow);
 
@@ -4093,299 +4088,46 @@
     pageCheckMsg.className = "count-badge";
     errorsSection.appendChild(pageCheckMsg);
 
+    // Screen Name = the Page field read from the auditor (on by default). Used for the
+    // Summary and the "Screen Name:" line in Details when Update is clicked.
+    let pageNameKeep = false; // "Keep original" for the current issue only
+    const pageNameLabel = document.createElement("label");
+    pageNameLabel.className = "desc-toggle page-toggle";
+    const pageNameBox = document.createElement("input");
+    pageNameBox.type = "checkbox";
+    pageNameBox.checked = true;
+    pageNameLabel.appendChild(pageNameBox);
+    pageNameLabel.appendChild(document.createTextNode("Fix the Screen Name from the Page field"));
+    pageNameLabel.title = "On Update, the Screen Name in the Summary and Details is replaced with the Page name read from the auditor";
+    errorsSection.appendChild(pageNameLabel);
+    storageGet("autoPageName").then((v) => {
+      if (v && typeof v.enabled === "boolean") { pageNameBox.checked = v.enabled; if (lastExtracted) refreshAllStatusChecks(); }
+    });
+    pageNameBox.addEventListener("change", () => {
+      pageNameKeep = false;
+      storageSet("autoPageName", { enabled: pageNameBox.checked });
+      if (lastExtracted) refreshAllStatusChecks();
+      if (pageNameBox.checked) {
+        showToolPopup({
+          title: "Screen Name will be changed",
+          message: "On Update, the Screen Name in the Summary and in Details will be replaced with the Page name read from the auditor form. Make sure the Page field is correct.",
+          buttons: [
+            { label: "OK" },
+            { label: "Turn off", onClick: () => { pageNameBox.checked = false; storageSet("autoPageName", { enabled: false }); if (lastExtracted) refreshAllStatusChecks(); } },
+          ],
+        });
+      }
+    });
+    // The Screen Name to use right now: the Page field when the box is ticked and the field has a value.
+    function effectiveScreenName() {
+      const fromDetails = lastExtracted ? extractScreenNameFromDetails(lastExtracted.details) : "";
+      const page = lastExtracted ? String(lastExtracted.pageField || "").trim() : "";
+      return pageNameBox.checked && !pageNameKeep && page ? page : fromDetails;
+    }
+
     errorsSection.setAttribute("aria-live", "polite"); // status/check changes are announced
     els.content.appendChild(errorsSection);
 
-    // ---- Grammar (Chrome's built-in on-device AI; see grammar.js) ----
-    // Runs after Get Data on the Summary title and, when ticked, the Description.
-    // Suggestions are never applied automatically: each one has an Apply button.
-    const GRAMMAR_PREF_KEY = "grammarCheckEnabled";
-    let grammarRun = 0; // newest run wins; older results are dropped
-    let grammarEnabled = true;
-    let grammarItems = [];
-    // Detail-line fixes already applied, re-applied after a repeat Get Data (the page
-    // still holds the old text until Update is clicked).
-    let grammarAppliedFixes = [];
-
-    const grammarSection = document.createElement("div");
-    grammarSection.className = "errors-section grammar-section";
-    const grammarHeading = document.createElement("div");
-    grammarHeading.className = "errors-heading";
-    grammarHeading.textContent = "Grammar";
-    grammarSection.appendChild(grammarHeading);
-
-    const grammarControls = document.createElement("div");
-    grammarControls.className = "inline-row grammar-controls";
-    const grammarAgainBtn = document.createElement("button");
-    grammarAgainBtn.type = "button";
-    grammarAgainBtn.className = "copy-btn";
-    grammarAgainBtn.textContent = "Check again";
-    const grammarAllBtn = document.createElement("button");
-    grammarAllBtn.type = "button";
-    grammarAllBtn.className = "copy-btn";
-    grammarAllBtn.textContent = "Apply all";
-    grammarAllBtn.style.display = "none";
-    grammarControls.appendChild(grammarAgainBtn);
-    grammarControls.appendChild(grammarAllBtn);
-    grammarSection.appendChild(grammarControls);
-
-    const grammarStatus = document.createElement("div");
-    grammarStatus.className = "count-badge";
-    grammarStatus.setAttribute("role", "status");
-    grammarStatus.setAttribute("aria-live", "polite");
-    grammarSection.appendChild(grammarStatus);
-    const grammarList = document.createElement("div");
-    grammarList.className = "grammar-list";
-    grammarList.tabIndex = 0; // scrollable region: reachable by keyboard
-    grammarList.setAttribute("role", "region");
-    grammarList.setAttribute("aria-label", "Grammar suggestions");
-    grammarSection.appendChild(grammarList);
-
-    // The on/off switch and "Words to never flag" live in Settings; they are read on every run.
-    async function loadGrammarPrefs() {
-      const pref = await storageGet(GRAMMAR_PREF_KEY);
-      grammarEnabled = pref && typeof pref.enabled === "boolean" ? pref.enabled : true;
-      const g = await storageGet("grammarGlossary");
-      GrammarCheck.setGlossary(((g && g.text) || "").split(/[,\n]/));
-    }
-    // Optional: why Chrome's AI isn't on, and how to switch it on.
-    const grammarWhy = document.createElement("details");
-    grammarWhy.className = "grammar-words";
-    grammarWhy.style.display = "none";
-    const grammarWhySum = document.createElement("summary");
-    grammarWhySum.textContent = "Why isn't Chrome AI on? (optional)";
-    const grammarWhyBody = document.createElement("div");
-    grammarWhyBody.className = "count-badge";
-    grammarWhy.appendChild(grammarWhySum);
-    grammarWhy.appendChild(grammarWhyBody);
-    grammarSection.appendChild(grammarWhy);
-    async function fillGrammarWhy() {
-      let d = null;
-      try { d = await GrammarCheck.diagnose(); } catch (e) { /* ignore */ }
-      grammarWhyBody.textContent =
-        "Grammar fixes already work without it (built-in rules). Chrome AI adds smarter fixes but needs a recent desktop Chrome, about 22 GB free disk and a capable GPU/RAM. " +
-        "To try it: open chrome://flags, set \"Prompt API for Gemini Nano\" and \"Enable on device model\" (optimization-guide-on-device-model) to Enabled, restart Chrome, then click Check again. " +
-        (d ? `Detected here: Proofreader = ${d.proofreader}; Prompt API = ${d.languageModel}.` : "");
-    }
-    els.content.appendChild(grammarSection);
-
-    function renderGrammarDiff(container, original, corrected) {
-      container.innerHTML = "";
-      GrammarCheck.diffWords(original, corrected).forEach((seg, i, all) => {
-        if (seg.k === "same") {
-          container.appendChild(document.createTextNode(seg.t));
-        } else {
-          const el = document.createElement(seg.k === "del" ? "del" : "ins");
-          el.textContent = seg.t;
-          container.appendChild(el);
-        }
-        if (i < all.length - 1) container.appendChild(document.createTextNode(" "));
-      });
-    }
-
-    function applyGrammarItem(item) {
-      if (item.kind === "detail") {
-        if (!lastExtracted) return false;
-        const next = GrammarCheck.applyDetailCorrection(lastExtracted.details, item.line, item.corrected);
-        if (next === null) {
-          setStatus(grammarStatus, `Couldn't find that ${item.label} line any more \u2014 click Get Data again.`, true);
-          return false;
-        }
-        lastExtracted.details = next;
-        grammarAppliedFixes.push({ line: item.line, corrected: item.corrected });
-        refreshAllStatusChecks();
-        return true;
-      }
-      if (item.key === "summary") {
-        if (originalSummary !== null && originalSummary.indexOf(item.original) !== -1) {
-          originalSummary = originalSummary.replace(item.original, item.corrected);
-        } else if (resultTextarea.value.indexOf(item.original) !== -1) {
-          resultTextarea.value = resultTextarea.value.replace(item.original, item.corrected);
-        } else {
-          setStatus(grammarStatus, "Couldn't find the original Summary text any more \u2014 click Get Data again.", true);
-          return false;
-        }
-        refreshAllStatusChecks();
-      } else {
-        if (descPanel.getText() !== item.original) {
-          setStatus(grammarStatus, "The Description was edited since the check \u2014 use Check again.", true);
-          return false;
-        }
-        descPanel.setText(item.corrected);
-      }
-      return true;
-    }
-
-    function renderGrammarSuggestions() {
-      grammarList.innerHTML = "";
-      grammarAllBtn.style.display = grammarItems.length > 1 ? "" : "none";
-      grammarItems.forEach((item) => {
-        const card = document.createElement("div");
-        card.className = "grammar-item";
-        const title = document.createElement("div");
-        title.className = "grammar-item-title";
-        title.textContent = item.label;
-        const diff = document.createElement("div");
-        diff.className = "grammar-diff";
-        renderGrammarDiff(diff, item.original, item.corrected);
-        const btns = document.createElement("div");
-        btns.className = "inline-row";
-        const apply = document.createElement("button");
-        apply.type = "button";
-        apply.className = "copy-btn";
-        apply.textContent = "Apply";
-        apply.setAttribute("aria-label", `Apply the grammar correction to the ${item.label}`);
-        const dismiss = document.createElement("button");
-        dismiss.type = "button";
-        dismiss.className = "copy-btn";
-        dismiss.textContent = "Dismiss";
-        dismiss.setAttribute("aria-label", `Dismiss the grammar suggestion for the ${item.label}`);
-        apply.addEventListener("click", () => {
-          if (!applyGrammarItem(item)) return;
-          grammarItems = grammarItems.filter((x) => x !== item);
-          renderGrammarSuggestions();
-          setStatus(
-            grammarStatus,
-            grammarItems.length ? `${item.label} corrected. ${grammarItems.length} suggestion left.` : `${item.label} corrected. No more suggestions.`,
-            false
-          );
-        });
-        dismiss.addEventListener("click", () => {
-          grammarItems = grammarItems.filter((x) => x !== item);
-          renderGrammarSuggestions();
-          setStatus(grammarStatus, grammarItems.length ? "Suggestion dismissed." : "No more suggestions.", false);
-        });
-        btns.appendChild(apply);
-        btns.appendChild(dismiss);
-        card.appendChild(title);
-        card.appendChild(diff);
-        card.appendChild(btns);
-        grammarList.appendChild(card);
-      });
-    }
-
-    grammarAllBtn.addEventListener("click", () => {
-      let done = 0;
-      let failed = 0;
-      grammarItems.slice().forEach((item) => {
-        if (applyGrammarItem(item)) {
-          done++;
-          grammarItems = grammarItems.filter((x) => x !== item);
-        } else failed++;
-      });
-      renderGrammarSuggestions();
-      setStatus(grammarStatus, `Applied ${done} correction${done === 1 ? "" : "s"}.` + (failed ? ` ${failed} could not be applied \u2014 use Check again.` : ""), failed > 0);
-    });
-
-    // fromUserClick: true when the click itself should be allowed to start the one-time model download.
-    async function runGrammarCheck(fromUserClick) {
-      const run = ++grammarRun;
-      grammarItems = [];
-      grammarList.innerHTML = "";
-      if (typeof GrammarCheck !== "undefined") await loadGrammarPrefs();
-      if (run !== grammarRun) return;
-      if (!grammarEnabled && !fromUserClick) {
-        setStatus(grammarStatus, "Grammar check is off (turn it on in Settings).", false);
-        return;
-      }
-      if (typeof GrammarCheck === "undefined") {
-        setStatus(grammarStatus, "Grammar module (grammar.js) didn't load \u2014 reload the extension.", true);
-        return;
-      }
-      const texts = [];
-      if (currentTitleText.trim()) texts.push({ key: "summary", label: "Summary", text: currentTitleText.trim() });
-      if (descPanel.isEnabled() && descPanel.getText()) texts.push({ key: "description", label: "Description", text: descPanel.getText() });
-      if (lastExtracted) {
-        GrammarCheck.extractDetailLines(lastExtracted.details).forEach((line) =>
-          texts.push({ key: line.key, label: line.label, text: line.original, kind: "detail", line })
-        );
-      }
-      if (!texts.length) {
-        setStatus(grammarStatus, "Nothing to check yet \u2014 click Get Data first.", false);
-        return;
-      }
-      try {
-        let det = { engine: null, state: "unsupported" };
-        try { det = await GrammarCheck.detect(); } catch (e) { /* rules only */ }
-        if (run !== grammarRun) return;
-        // The AI model is a few GB. Never start that download from Get Data on its own;
-        // only an explicit "Check again" click may. The built-in rules always run.
-        const aiReady = !!det.engine && (det.state === "available" || fromUserClick);
-        const inputs = texts.map((t) => t.text);
-        const toItems = (res) => {
-          const out = [];
-          res.forEach((r, i) => {
-            if (r.ok && r.changed) out.push({ key: texts[i].key, label: texts[i].label, kind: texts[i].kind, line: texts[i].line, original: r.original, corrected: r.corrected });
-          });
-          return out;
-        };
-        const plural = (n) => `${n} grammar suggestion${n === 1 ? "" : "s"}`;
-
-        // 1. The built-in rules answer straight away, so you never wait on the AI.
-        const base = GrammarCheck.checkRules(inputs);
-        grammarItems = toItems(base);
-        const shownItems = grammarItems; // if you Apply / Dismiss, this array is replaced
-        renderGrammarSuggestions();
-        const rulesLine = () =>
-          grammarItems.length ? `${plural(grammarItems.length)} (built-in rules) \u2014 review and Apply.` : "No grammar issues found (built-in rules).";
-
-        if (!aiReady) {
-          let aiNote = "";
-          if (det.engine && det.state === "downloadable") aiNote = " Chrome AI is not downloaded \u2014 click Check again to add it (optional).";
-          else if (!det.engine) aiNote = " Chrome AI isn't available here \u2014 see below (optional).";
-          grammarWhy.style.display = !det.engine ? "" : "none";
-          if (!det.engine) fillGrammarWhy();
-          setStatus(grammarStatus, rulesLine() + aiNote, false);
-          return;
-        }
-
-        // 2. Chrome AI refines them in the background, with a time limit.
-        grammarWhy.style.display = "none";
-        setStatus(grammarStatus, rulesLine() + " Chrome AI is checking too\u2026", false);
-        let refined = null;
-        let aiFailure = "";
-        try {
-          refined = await Promise.race([
-            GrammarCheck.refine(base, inputs, {
-              engine: det.engine,
-              onProgress: (frac) => {
-                if (run !== grammarRun) return;
-                const pct = Math.round((frac || 0) * 100);
-                setStatus(
-                  grammarStatus,
-                  pct >= 100
-                    ? "Chrome AI model downloaded \u2014 loading it, this can take a minute (the suggestions above are from the built-in rules)\u2026"
-                    : `Downloading Chrome AI model\u2026 ${pct}% (the suggestions above are from the built-in rules)`,
-                  false
-                );
-              },
-            }),
-            new Promise((_, reject) => setTimeout(() => reject(new Error("it took longer than 2 minutes")), 120000)),
-          ]);
-        } catch (aiErr) {
-          aiFailure = aiErr && aiErr.message ? aiErr.message : String(aiErr);
-        }
-        if (run !== grammarRun) return;
-        if (!refined) {
-          setStatus(grammarStatus, `${rulesLine()} Chrome AI couldn't finish (${aiFailure}) \u2014 the built-in rules are used.`, false);
-        } else if (grammarItems !== shownItems) {
-          setStatus(grammarStatus, `Chrome AI finished, but you had already changed the suggestions, so they were left as they are. Click Check again to include the AI.`, false);
-        } else {
-          grammarItems = toItems(refined);
-          renderGrammarSuggestions();
-          setStatus(
-            grammarStatus,
-            grammarItems.length ? `${plural(grammarItems.length)} (rules + Chrome AI) \u2014 review and Apply.` : "No grammar issues found (rules + Chrome AI).",
-            false
-          );
-        }
-      } catch (err) {
-        if (run !== grammarRun) return;
-        setStatus(grammarStatus, "Grammar check couldn't run: " + (err && err.message ? err.message : err), true);
-      }
-    }
-
-    grammarAgainBtn.addEventListener("click", () => runGrammarCheck(true));
     els.content.appendChild(descSection);
 
     const resultBlock = buildFieldBlock("Updated Summary", "");
@@ -4482,7 +4224,7 @@
     // ---- Issue queue: paste page URLs, the tool walks through them one by one ----
     const queueState = { urls: [], index: -1, active: false };
     const queueDetails = document.createElement("details");
-    queueDetails.className = "grammar-words";
+    queueDetails.className = "mini-details";
     const queueSum = document.createElement("summary");
     queueSum.textContent = "Issue queue (optional)";
     const queueInput = document.createElement("textarea");
@@ -4564,58 +4306,9 @@
       setStatus(queueStatus, "Queue stopped.", false);
     });
 
-    // ---- Standard wording from Manual Results for the checkpoint on the page ----
-    const manualMatchSection = document.createElement("details");
-    manualMatchSection.className = "grammar-words";
-    manualMatchSection.style.display = "none";
-    const manualMatchSum = document.createElement("summary");
-    manualMatchSum.textContent = "Standard wording (Manual Results)";
-    const manualMatchBody = document.createElement("div");
-    manualMatchSection.appendChild(manualMatchSum);
-    manualMatchSection.appendChild(manualMatchBody);
-    els.content.appendChild(manualMatchSection);
-
-    function sectionTextFromDetails(details, sectionName) {
-      return GrammarCheck.extractDetailLines(details).filter((l) => l.section === sectionName).map((l) => l.original).join(" ");
-    }
-    function showManualMatch() {
-      if (!lastExtracted) { manualMatchSection.style.display = "none"; return; }
-      const ranked = rankManualMatches(lastExtracted.checkpoint, currentTitleText || lastExtracted.summary, APP_DATA.DATA);
-      manualMatchBody.innerHTML = "";
-      if (!ranked.length) { manualMatchSection.style.display = "none"; return; }
-      manualMatchSection.style.display = "";
-      const pick = document.createElement("select");
-      pick.className = "inline-select";
-      pick.setAttribute("aria-label", "Matching Manual Results entry");
-      ranked.forEach((r, i) => {
-        const o = document.createElement("option");
-        o.value = String(r.row.id);
-        o.textContent = (i === 0 ? "Best match: " : "") + r.row.checkpoint;
-        pick.appendChild(o);
-      });
-      const fields = document.createElement("div");
-      const draw = () => {
-        const row = APP_DATA.DATA.find((r) => String(r.id) === pick.value);
-        fields.innerHTML = "";
-        if (!row) return;
-        const note = document.createElement("div");
-        note.className = "count-badge";
-        const exPct = wordMatchPercent(sectionTextFromDetails(lastExtracted.details, "expected results"), row.expected_results);
-        const acPct = wordMatchPercent(sectionTextFromDetails(lastExtracted.details, "actual results"), row.actual_results);
-        note.textContent = `This issue vs standard wording — Expected: ${exPct}% match, Actual: ${acPct}% match. (Copy from below if wording needs aligning.)`;
-        fields.appendChild(note);
-        fields.appendChild(buildFieldBlock("Expected Results (standard)", row.expected_results || ""));
-        fields.appendChild(buildFieldBlock("Actual Results (standard)", row.actual_results || ""));
-      };
-      pick.addEventListener("change", draw);
-      manualMatchBody.appendChild(pick);
-      manualMatchBody.appendChild(fields);
-      draw();
-    }
-
     function regenerate() {
       if (!lastExtracted) return;
-      const screenName = extractScreenNameFromDetails(lastExtracted.details);
+      const screenName = effectiveScreenName();
       const elements = extractElementsFromText(lastExtracted.details);
       const expectedElementsSummary = formatElementsSummary(elements);
       const activeCustomPrefix = summaryCustomPrefixManager ? summaryCustomPrefixManager.getActivePrefix() : null;
@@ -4681,7 +4374,7 @@
       currentTitleText = modifiedTitle || "";
       const prefix = buildTitlePrefix(summaryProject, modifiedTitle, screenName, activeCustomPrefix);
       resultTextarea.value = `${prefix} (${expectedElementsSummary})`;
-      checkPageMismatch(lastExtracted.pageField, screenName);
+      checkPageMismatch(lastExtracted.pageField, extractScreenNameFromDetails(lastExtracted.details));
     }
 
     // Shows/builds the Yahoo-only Platform field + Context preview, plus the
@@ -4920,7 +4613,9 @@
     }
 
     function checkPageMismatch(pageField, screenName) {
-      if (!screenName) {
+      const page = String(pageField || "").trim();
+      const auto = pageNameBox.checked && !pageNameKeep && !!page;
+      if (!screenName && !auto) {
         setStatusFailureFix(
           pageCheckMsg,
           "Screen Name",
@@ -4929,17 +4624,24 @@
         );
         return;
       }
-      const pageNorm = String(pageField || "").trim().toLowerCase();
-      const screenNorm = screenName.trim().toLowerCase();
-      if (pageNorm !== screenNorm) {
+      if (page.toLowerCase() === screenName.trim().toLowerCase()) {
+        setStatusOk(pageCheckMsg, `Screen Name: OK ("${screenName}").`);
+        return;
+      }
+      if (auto) {
         setStatusFailureFix(
           pageCheckMsg,
           "Screen Name",
-          `Page shows "${pageField || "(empty)"}" \u2260 Details "${screenName}"`,
-          "Not auto-corrected \u2014 check which one is stale."
+          screenName ? `Details says "${screenName}" but the Page field says "${page}"` : `Details has no Screen Name but the Page field says "${page}"`,
+          `Will be changed to "${page}" in the Summary and Details when you click Update.`
         );
       } else {
-        setStatusOk(pageCheckMsg, `Screen Name: OK ("${screenName}").`);
+        setStatusFailureFix(
+          pageCheckMsg,
+          "Screen Name",
+          `Page shows "${page || "(empty)"}" \u2260 Details "${screenName}"`,
+          page ? "Not auto-corrected \u2014 tick \u201cFix the Screen Name from the Page field\u201d, or fix it by hand." : "The Page field is empty on the auditor \u2014 fill it in or fix the Details by hand."
+        );
       }
     }
 
@@ -4975,14 +4677,24 @@
           "Loaded Summary and Details. (Clear re-captures the Summary.)",
           false
         );
-        // Earlier grammar fixes to Steps/Results stay applied across a repeat Get Data.
-        grammarAppliedFixes.forEach((fix) => {
-          const next = GrammarCheck.applyDetailCorrection(lastExtracted.details, fix.line, fix.corrected);
-          if (next !== null) lastExtracted.details = next;
-        });
-        if (grammarAppliedFixes.length) refreshAllStatusChecks();
-        showManualMatch();
-        runGrammarCheck(false); // not awaited: never holds up Get Data
+        pageNameKeep = false;
+        refreshAllStatusChecks();
+        {
+          const fromDetails = extractScreenNameFromDetails(lastExtracted.details);
+          const page = String(lastExtracted.pageField || "").trim();
+          if (pageNameBox.checked && page && page.toLowerCase() !== fromDetails.toLowerCase()) {
+            showToolPopup({
+              title: "Screen Name will be changed",
+              message: fromDetails
+                ? `The Page field says "${page}" but Details says "${fromDetails}". Update will change the Screen Name to "${page}" in the Summary and in Details.`
+                : `Details has no Screen Name. Update will add "${page}" from the Page field.`,
+              buttons: [
+                { label: "OK" },
+                { label: "Keep original", onClick: () => { pageNameKeep = true; refreshAllStatusChecks(); } },
+              ],
+            });
+          }
+        }
         return true;
       } catch (err) {
         setStatus(statusMsg, "Error reading page: " + err.message, true);
@@ -5000,15 +4712,6 @@
       sanityOutput.innerHTML = "";
       currentTitleText = "";
       resetDescriptionPanel();
-      grammarRun++;
-      grammarItems = [];
-      grammarAppliedFixes = [];
-      grammarAllBtn.style.display = "none";
-      grammarList.innerHTML = "";
-      setStatus(grammarStatus, "", false);
-      grammarWhy.style.display = "none";
-      manualMatchSection.style.display = "none";
-      manualMatchBody.innerHTML = "";
       setStatus(gateBanner, "", false);
       nativeToolSelect.value = "auto";
       refreshNativeContextPreview();
@@ -5042,7 +4745,7 @@
         return false;
       }
       if (descPanel.isEnabled() && !descPanel.getText()) {
-        const m = "Can't update: Add a Description is ticked but the Description is empty. Use Suggest rewrite, type it, or untick the box.";
+        const m = "Can't update: Add a Description is ticked but the Description is empty. Type it (or add a row for this Summary in Settings \u2192 Descriptions), or untick the box.";
         setStatus(statusMsg, m, true);
         setStatus(applyMsg, m, true);
         return false;
@@ -5066,6 +4769,16 @@
         } else {
           detailsToWrite = lastExtracted ? lastExtracted.details : "";
           detailsToWrite = stripYahooContextArtifactsForAdobe(detailsToWrite);
+        }
+
+        // Screen Name = the Page field (when ticked): fix the "Screen Name:" line in Details too.
+        let screenFix = { changed: false };
+        {
+          const wanted = effectiveScreenName();
+          if (wanted && wanted !== extractScreenNameFromDetails(detailsToWrite)) {
+            screenFix = replaceScreenNameInDetails(detailsToWrite, wanted);
+            if (screenFix.changed) { detailsToWrite = screenFix.text; screenFix.name = wanted; }
+          }
         }
 
         // Desktop Web + Reflow / Resize Text / Text Spacing: last Context line = "Chrome on Windows".
@@ -5129,6 +4842,7 @@
           );
         }
         if (remediationWasFixed) extras.push('Remediation Recommendation ":" corrected to ":-".');
+        if (screenFix.changed) extras.push(`Screen Name changed ${screenFix.old ? `"${screenFix.old}" \u2192 ` : "to "}"${screenFix.name}" (Summary and Details).`);
         if (toolLineFix.changed) extras.push(`Context tool line set to "${BROWSER_ONLY_TOOL_LINE}".`);
         if (spacingFixed) extras.push("Heading spacing tidied.");
         if (descPanel.isEnabled()) extras.push("Description added above Environment.");
@@ -5216,32 +4930,6 @@
       return n;
     };
 
-    // ---- Grammar ----
-    const g = section("Grammar");
-    const gLabel = document.createElement("label");
-    gLabel.className = "aligned-label-col grammar-toggle";
-    const gBox = document.createElement("input");
-    gBox.type = "checkbox";
-    gBox.checked = true;
-    gLabel.appendChild(gBox);
-    gLabel.appendChild(document.createTextNode(" Check grammar on Get Data"));
-    g.appendChild(gLabel);
-    storageGet("grammarCheckEnabled").then((v) => { gBox.checked = v && typeof v.enabled === "boolean" ? v.enabled : true; });
-    gBox.addEventListener("change", () => storageSet("grammarCheckEnabled", { enabled: gBox.checked }));
-    const wordsLabel = document.createElement("label");
-    wordsLabel.className = "manual-field";
-    const wordsSpan = document.createElement("span");
-    wordsSpan.textContent = "Words to never flag (comma-separated)";
-    const words = document.createElement("textarea");
-    words.rows = 2;
-    words.spellcheck = false;
-    words.placeholder = "e.g. TalkBack, Frame.io, Photoshop";
-    wordsLabel.appendChild(wordsSpan);
-    wordsLabel.appendChild(words);
-    g.appendChild(wordsLabel);
-    storageGet("grammarGlossary").then((v) => { if (v && typeof v.text === "string") words.value = v.text; });
-    words.addEventListener("change", () => storageSet("grammarGlossary", { text: words.value }));
-
     // ---- Default setup ----
     const d = section("Default setup");
     note(d, "Used each time the tool opens. Choose “Last used” to keep whatever you picked last.");
@@ -5322,6 +5010,7 @@
     note(data, "Correct existing entries or add new ones. Your changes stay on this computer and are kept when the tool is updated.");
     data.appendChild(buildDataEditor("DATA", () => render()));
     data.appendChild(buildDataEditor("AUTOMATION", () => render()));
+    data.appendChild(buildDataEditor("DESCRIPTIONS", () => render()));
   }
 
   function renderTemplateMode() {
@@ -5467,6 +5156,127 @@
   }
 
   // Two clean controls above the Template form: Upload Excel + Get Data.
+  // ---------- Screenshots (Automation tab) ----------
+  // Pasted images are kept here until Log Issue uploads them to the auditor. Every screenshot
+  // is named exactly the initial summary (the automation title, before the Accessibility wrapping).
+  const screenshots = []; // { dataUrl, type, bytes }
+  const SHOT_WARN_BYTES = 2 * 1024 * 1024;
+  let shotListeners = [];
+
+  function safeFileName(text, ext) {
+    const base = String(text || "Screenshot").replace(/[\\/]/g, "-").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 150) || "Screenshot";
+    return `${base}.${ext}`;
+  }
+  function addScreenshotFromBlob(blob) {
+    return new Promise((resolve) => {
+      const r = new FileReader();
+      r.onload = () => {
+        screenshots.push({ dataUrl: String(r.result), type: blob.type || "image/png", bytes: blob.size });
+        shotListeners.forEach((fn) => fn());
+        resolve(true);
+      };
+      r.onerror = () => resolve(false);
+      r.readAsDataURL(blob);
+    });
+  }
+  function imageBlobFromPasteEvent(e) {
+    const items = (e.clipboardData && e.clipboardData.items) || [];
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].kind === "file" && /^image\//.test(items[i].type)) return items[i].getAsFile();
+    }
+    return null;
+  }
+  function clearScreenshots() {
+    screenshots.length = 0;
+    shotListeners.forEach((fn) => fn());
+  }
+
+  // Paste area(s): one to start with; "Add another screenshot" appears once the last one is filled.
+  function buildScreenshotPanel(onMessage) {
+    const box = document.createElement("div");
+    box.className = "shots";
+    const head = document.createElement("div");
+    head.className = "errors-heading";
+    head.textContent = "Screenshots";
+    box.appendChild(head);
+    const list = document.createElement("div");
+    list.className = "shots-list";
+    box.appendChild(list);
+    shotListeners = [];
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = "copy-btn";
+    addBtn.textContent = "Add another screenshot";
+    box.appendChild(addBtn);
+
+    let extraEmptySlots = 0; // empty paste areas the user asked for with "Add another"
+
+    function slot(index, shot) {
+      const el = document.createElement("div");
+      el.className = "shot-slot";
+      el.tabIndex = 0;
+      el.setAttribute("role", "group");
+      el.setAttribute("aria-label", shot ? `Screenshot ${index + 1} pasted` : `Screenshot ${index + 1}: click here and press Ctrl+V to paste`);
+      if (shot) {
+        const img = document.createElement("img");
+        img.src = shot.dataUrl;
+        img.alt = `Pasted screenshot ${index + 1}`;
+        el.appendChild(img);
+        const rm = document.createElement("button");
+        rm.type = "button";
+        rm.className = "remove-link";
+        rm.textContent = "Remove";
+        rm.setAttribute("aria-label", `Remove screenshot ${index + 1}`);
+        rm.addEventListener("click", () => { screenshots.splice(index, 1); shotListeners.forEach((fn) => fn()); });
+        el.appendChild(rm);
+      } else {
+        const t = document.createElement("span");
+        t.textContent = `Screenshot ${index + 1} — click here, then press Ctrl+V`;
+        el.appendChild(t);
+      }
+      el.addEventListener("paste", async (e) => {
+        const blob = imageBlobFromPasteEvent(e);
+        if (!blob) return;
+        e.preventDefault();
+        if (extraEmptySlots > 0) extraEmptySlots--;
+        await addScreenshotFromBlob(blob);
+      });
+      return el;
+    }
+
+    function render() {
+      list.innerHTML = "";
+      screenshots.forEach((s, i) => list.appendChild(slot(i, s)));
+      // always one empty paste area after the filled ones
+      list.appendChild(slot(screenshots.length, null));
+      addBtn.style.display = screenshots.length ? "" : "none";
+      const big = screenshots.filter((s) => s.bytes > SHOT_WARN_BYTES).length;
+      if (onMessage) onMessage(screenshots.length ? `${screenshots.length} screenshot${screenshots.length === 1 ? "" : "s"} ready to log.` + (big ? ` ⚠ ${big} over 2 MB — the auditor may reject large files.` : "") : "", false);
+    }
+    addBtn.addEventListener("click", () => {
+      const empty = list.querySelector(".shot-slot:last-child");
+      if (empty) empty.focus();
+    });
+    shotListeners.push(render);
+    render();
+
+    // Ctrl+V anywhere on this tab (outside a text box) also adds the screenshot: no click needed.
+    const onDocPaste = async (e) => {
+      if (state.mode !== "TEMPLATE") return;
+      const t = e.target;
+      if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable)) return;
+      if (t && t.closest && t.closest(".shot-slot")) return; // the slot handles it
+      const blob = imageBlobFromPasteEvent(e);
+      if (!blob) return;
+      e.preventDefault();
+      await addScreenshotFromBlob(blob);
+    };
+    if (window.__shotPasteHandler) document.removeEventListener("paste", window.__shotPasteHandler);
+    window.__shotPasteHandler = onDocPaste;
+    document.addEventListener("paste", onDocPaste);
+    return box;
+  }
+
   function buildGetDataPanel() {
     const wrap = document.createElement("div");
     wrap.className = "controls-panel";
@@ -5558,6 +5368,9 @@
     statusMsg.setAttribute("role", "status");
     wrap.appendChild(statusMsg);
 
+    const shotPanel = buildScreenshotPanel((text, isErr) => { if (text) setStatus(statusMsg, text, isErr); });
+    wrap.appendChild(shotPanel);
+
     refreshExcelInfo(excelInfo);
 
     fileInput.addEventListener("change", async () => {
@@ -5616,6 +5429,8 @@
         // Stashed for Log Issue's Step 1 auto-insert, which runs in a
         // separate click handler without access to this pageData closure.
         form.dataset.checkpoint = pageData.checkpoint || "";
+        // Screenshots are named exactly this (the summary before the Accessibility wrapping).
+        form.dataset.initialSummary = pageData.summary || "";
 
         const applied = [];
         const skipped = [];
@@ -5698,7 +5513,7 @@
 
         // Optional Description: compare the page's desc-text with the modified
         // title, then put it (if ticked) into the output preview.
-        if (templateDescPanel) templateDescPanel.load({ pageDesc: String(pageData.descText || "").replace(/\s+/g, " ").trim(), existing: "" });
+        if (templateDescPanel) templateDescPanel.load({ key: [pageData.summary || ""], existing: "" });
 
         const missingAfterGetData = findMissingRequiredFields(form);
         setStatus(
@@ -5741,7 +5556,7 @@
       if (templateDescPanel && templateDescPanel.isEnabled() && !templateDescPanel.getText()) {
         setStatus(
           statusMsg,
-          "\u26D4 Blocked \u2014 Add a Description is ticked but the Description is empty. Use Suggest rewrite, type it, or untick the box.",
+          "\u26D4 Blocked \u2014 Add a Description is ticked but the Description is empty. Type it (or add a row for this Summary in Settings \u2192 Descriptions), or untick the box.",
           true
         );
         return;
@@ -5778,7 +5593,25 @@
             `Step 1 didn't open the URL \u2014 inserted "1. ${stepInsertion.stepText}" automatically (${stepInsertion.issueType} issue type)`
           );
         }
-        setStatus(statusMsg, parts.join(", ") + ".", !result.summaryOk || !result.detailsOk);
+        if (screenshots.length) {
+          const nameText = form.dataset.initialSummary || "";
+          if (!nameText) {
+            parts.push("\u26A0 Screenshots not uploaded \u2014 run Get Data first so they can be named after the summary");
+          } else {
+            setStatus(statusMsg, `Uploading ${screenshots.length} screenshot${screenshots.length === 1 ? "" : "s"}\u2026`, false);
+            const files = screenshots.map((sh) => ({ name: safeFileName(nameText, (sh.type.split("/")[1] || "png").replace("jpeg", "jpg")), type: sh.type, dataUrl: sh.dataUrl }));
+            const up = await injectInPage(tab.id, pageUploader, [files, nameText]);
+            const upRes = up && up[0] ? up[0].result : null;
+            if (upRes && upRes.attached === files.length) {
+              parts.push(`${upRes.attached} screenshot${upRes.attached === 1 ? "" : "s"} attached and named "${nameText}"`);
+              if (upRes.named < upRes.attached) parts.push("\u26A0 some Name fields were not found \u2014 check them in the auditor");
+              clearScreenshots();
+            } else {
+              parts.push(`\u26A0 Screenshots: ${upRes ? upRes.attached : 0} of ${files.length} attached \u2014 attach the rest by hand (they are still here)`);
+            }
+          }
+        }
+        setStatus(statusMsg, parts.join(", ") + ".", !result.summaryOk || !result.detailsOk || parts.some((x) => /\u26A0/.test(x)));
 
         if (result.summaryOk && result.detailsOk) {
           output.value = finalDetailsText;
@@ -5814,6 +5647,8 @@
       }
 
       if (templateDescPanel) templateDescPanel.reset();
+      clearScreenshots();
+      delete form.dataset.initialSummary;
 
       const output = document.getElementById("template-output");
       if (output) output.value = buildTemplateText(collectFormValues(form));

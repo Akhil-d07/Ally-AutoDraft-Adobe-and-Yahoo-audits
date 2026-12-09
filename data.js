@@ -1,5 +1,6 @@
 // Auto-generated from Adobe_Descriptions_Copy.xlsx
 // DATA + AUTOMATION rows extracted as-is. TEMPLATE rebuilt as structured fields (see TEMPLATE_FIELDS)
+// DESCRIPTIONS = fixed Description text per initial Summary (edited in Settings -> Data). Blank Description = not filled in yet.
 // so fields can be added/removed and later auto-filled from a data source (TBD by Akhil).
 const APP_DATA = {
   "DATA": [
@@ -952,6 +953,158 @@ const APP_DATA = {
       "expected_results": "The above-mentioned select element(s) is provided with an accessible name.",
       "actual_results": "The above-mentioned select element(s) is missing an accessible name.",
       "recommendation_to_fix": "Fix this issue by using ONE of the following techniques:- \n1. Use an HTML <select> element with <option> elements to create the drop-down menu. \n2. Use the ARIA combobox design pattern. View the full ARIA design pattern for a combobox including expected keyboard interactions and examples: https://www.w3.org/WAI/ARIA/apg/patterns/combobox/ \n\nResource Link: \nW3C HTML5 Recommendation: https://www.w3.org/TR/html5/sec-forms.html#the-select-element \nWAI-ARIA Authoring Practices: https://www.w3.org/WAI/ARIA/apg/patterns/combobox/"
+    }
+  ],
+  "DESCRIPTIONS": [
+    {
+      "id": 1,
+      "summary": "[role=\"img\"] elements must have an alternative text",
+      "description": ""
+    },
+    {
+      "id": 2,
+      "summary": "Images must have alternative text",
+      "description": ""
+    },
+    {
+      "id": 3,
+      "summary": "Certain ARIA roles must contain particular children",
+      "description": ""
+    },
+    {
+      "id": 4,
+      "summary": "Certain ARIA roles must be contained by particular parents",
+      "description": ""
+    },
+    {
+      "id": 5,
+      "summary": "<li> elements must be contained in a <ul> or <ol>",
+      "description": ""
+    },
+    {
+      "id": 6,
+      "summary": "<ul> and <ol> must only directly contain <li>, <script> or <template> elements",
+      "description": ""
+    },
+    {
+      "id": 7,
+      "summary": "Links are not distinguishable without relying on color",
+      "description": ""
+    },
+    {
+      "id": 8,
+      "summary": "Elements must meet minimum color contrast ratio thresholds",
+      "description": ""
+    },
+    {
+      "id": 9,
+      "summary": "Zooming and scaling must not be disabled",
+      "description": ""
+    },
+    {
+      "id": 10,
+      "summary": "Scrollable region must have keyboard access",
+      "description": ""
+    },
+    {
+      "id": 11,
+      "summary": "Documents must have <title> element to aid in navigation",
+      "description": ""
+    },
+    {
+      "id": 12,
+      "summary": "All touch targets must be 24px large, or leave sufficient space",
+      "description": ""
+    },
+    {
+      "id": 13,
+      "summary": "<html> element must have a valid value for the lang attribute",
+      "description": ""
+    },
+    {
+      "id": 14,
+      "summary": "<html> element must have a lang attribute",
+      "description": ""
+    },
+    {
+      "id": 15,
+      "summary": "lang attribute must have a valid value",
+      "description": ""
+    },
+    {
+      "id": 16,
+      "summary": "Elements must only use supported ARIA attributes",
+      "description": ""
+    },
+    {
+      "id": 17,
+      "summary": "ARIA commands must have an accessible name",
+      "description": ""
+    },
+    {
+      "id": 18,
+      "summary": "ARIA hidden element must not be focusable or contain focusable elements",
+      "description": ""
+    },
+    {
+      "id": 19,
+      "summary": "ARIA input fields must have an accessible name",
+      "description": ""
+    },
+    {
+      "id": 20,
+      "summary": "Elements must only use permitted ARIA attributes",
+      "description": ""
+    },
+    {
+      "id": 21,
+      "summary": "Required ARIA attributes must be provided",
+      "description": ""
+    },
+    {
+      "id": 22,
+      "summary": "ARIA roles used must conform to valid values",
+      "description": ""
+    },
+    {
+      "id": 23,
+      "summary": "ARIA attributes must conform to valid values",
+      "description": ""
+    },
+    {
+      "id": 24,
+      "summary": "ARIA attributes must conform to valid names",
+      "description": ""
+    },
+    {
+      "id": 25,
+      "summary": "Buttons must have discernible text",
+      "description": ""
+    },
+    {
+      "id": 26,
+      "summary": "Frames must have an accessible name",
+      "description": ""
+    },
+    {
+      "id": 27,
+      "summary": "Form elements must have labels",
+      "description": ""
+    },
+    {
+      "id": 28,
+      "summary": "Links must have discernible text",
+      "description": ""
+    },
+    {
+      "id": 29,
+      "summary": "Interactive controls must not be nested",
+      "description": ""
+    },
+    {
+      "id": 30,
+      "summary": "Select element must have an accessible name",
+      "description": ""
     }
   ],
   "TEMPLATE_FIELDS": [

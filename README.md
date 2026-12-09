@@ -19,19 +19,16 @@
 **A11y Auto Drafter** — created by **Akhil**
 GitHub: https://github.com/Akhil-d07/Ally-AutoDraft-Adobe-and-Yahoo-audits
 
-## Grammar check (Summary Update tab)
+## What's new in 2.8.0
 
-After **Get Data**, the Summary title, the Description (when its box is ticked) and the sentences in
-**Steps to reproduce**, **Expected results** and **Actual results** are checked
-with Chrome's built-in, on-device AI. No API key, and the text never leaves the computer.
-Suggestions show the changed words; nothing is applied until you click **Apply** (or **Apply all**).
-Step numbers and element bullets ("- Search button") are never sent or changed.
-Applied fixes are written to the page when you click **Update**.
-
-* Needs a recent Chrome with built-in AI available. If it isn't, the tool says so and works as before.
-* The model is a few GB and is downloaded once, only when you click **Check again**
-  (Get Data never starts the download itself).
-* Quoted text, numbers, URLs and names like TalkBack/NVDA are protected: a correction that changes them is discarded.
+- **Screen Name auto-correct (all types).** On the Summary Update tab, *Fix the Screen Name from the Page field* is ticked by default. On Update, the Screen Name in the Summary **and** the "Screen Name:" line in Details are replaced with the Page name read from the auditor. A small in-tool popup warns you (OK / Keep original, or Turn off when you tick the box). Untick it and a mismatch is only reported.
+- **Screenshots (Automation tab).** Click the paste area (or just press Ctrl+V on the tab) to add a screenshot; *Add another screenshot* for more. At **Log Issue** they are attached in the auditor and each one is named exactly the initial summary (the automation title, before the Accessibility wrapping), both the file name and the Name field. If an upload fails, the screenshots stay in the tool.
+- **Severity follows reference-data.xlsx.** The Severity label is checked against the sheet (Type "Severity": Impact -> SeverityN_Accessibility), including Resize/Reflow (1.4.4, 1.4.10, 1.4.12). A difference is shown as an error and *Correct* changes it. Upload your own sheet on the Automation tab to change the source.
+- **Fixed descriptions from a sheet.** Settings -> Data -> *Descriptions* (columns **Summary** and **Description**). The Description is matched on the initial summary and filled in; a match also ticks *Add a Description*. Edit, add, import and export in Settings. This replaces the old word-match / rewrite pattern and the Standard wording card.
+- **Trailing colon in Remediation Recommendation** is detected more reliably (trailing spaces, non-breaking or zero-width characters, full-width colons, Windows line endings, no Resource Link after it).
+- **Grammar section removed** (tab, Settings and the grammar files).
+- **Cleaner UI:** *Get Data + Update* is the one main button; Settings is white-on-blue like the other controls and every Settings control fits the tool width.
+- **Only one copy of the tool** (icon click or keyboard shortcut, side panel or window): a newer copy closes itself and the open one is brought to the front, including a copy that is minimized to the taskbar.
 
 ## What's new in 2.5.0
 
